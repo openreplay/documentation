@@ -1,14 +1,17 @@
 ---
 title: "React Native SDK - Initializing the SDK"
 metaTitle: "React Native SDK - Initializing the SDK"
-metaDescription: "Configuration options for the iOS React Native tracker's constructor method"
+metaDescription: "Installation and configuration options for the OpenReplay React Native tracker (iOS and Android)"
 ---
 import Aside from '~/components/Aside.astro'
 import ORCard from '~/components/Card/ORCard.astro'
+import AgentPrompt from '~/components/AgentPrompt.astro'
 
 <Aside type="caution">
 	React Native SDK is in Beta. Feel free to give us feedback or report any issue you may encounter on our [Slack](https://slack.openreplay.com) .
 </Aside>
+
+<AgentPrompt kind="rn" />
 
 ## Installation
 
@@ -18,9 +21,15 @@ The following line will install the tracker and with it the SDK for you to take 
 npm i @openreplay/react-native
 ```
 
+The package contains native code for iOS and Android, so it is autolinked and the app has to be rebuilt after installing it:
+
+- **iOS**: run `cd ios && pod install`, then rebuild. The pod requires iOS 16.0 or later and pulls in the native `Openreplay` iOS SDK.
+- **Android**: rebuild the app. Gradle pulls in the native OpenReplay Android tracker (`com.github.openreplay:android-tracker`) from JitPack.
+- **Expo**: Expo Go is not supported. Use a development build (`npx expo prebuild`, or `npx expo run:ios` / `npx expo run:android`).
+
 ## Initialization
 
-When instantiating OpenReplay's tracker, there are several configuration options you can provide to customize many aspects of the recording and the recording experience. You must set the `projectKey` option in the constructor. You can get this value from your OpenReplay dashboard under 'Preferences > Projects'.
+When instantiating OpenReplay's tracker, there are several configuration options you can provide to customize many aspects of the recording and the recording experience. You must pass your `projectKey` as the first argument of `startSession()`. You can get this value from your OpenReplay dashboard under 'Preferences > Projects'.
 
 <Aside type="tip">
 	Note that if you have multiple projects, you need to be careful which project key you choose.
@@ -39,18 +48,21 @@ useEffect(() => {
 	Openreplay.tracker.startSession(
 		'yourProjectKey',
 		options, // explained below, set {} if empty
-		'https://local.openreplay.instance/ingest' // if you're using our Serverless/SaaS plan then 'https://api.openreplay.com/ingest'
+		'https://local.openreplay.instance/ingest' // optional; defaults to 'https://api.openreplay.com/ingest' (Serverless/SaaS)
 	);
 }, [])
 ```
+
+On Android, `startSession()` needs the current Activity and returns a Promise that rejects with `NO_ACTIVITY` if there is none, so call it from a component (for example in `useEffect`) rather than at module load.
 
 ### Adding enhanced components
 
 In order to track user interactions within the app, you will need to add the following components to your application:
 
-- `ORTouchTrackingView` - added at the root level to track touch interactions
-- `ORTrackedInput` - wrapper around React-Native Input that sends signals whenever user is finished with input
-- `ORSanitizedView` - blurs out the contents inside
+- `ORTouchTrackingView` - added at the root level to track touch interactions (taps and swipes)
+- `ORTrackedInput` - native text field that sends an input event when the user finishes editing it
+- `ORSanitizedView` - masks its contents in the recording
+- `ORTrackedView` - reports a named view when it appears on and leaves the screen, see [tracking views](/rn-sdk/analytics)
 
 ```js
 // App.tsx
@@ -76,10 +88,8 @@ function App() {
 		      <View style={styles.container}>
 		         <Openreplay.ORTrackedInput
 		          style={styles.input}
-		          onChangeText={onChangeNumber}
-		          value={number}
 		          placeholder="Trackable input"
-		          numberOfLines={1}
+		          trackingLabel="Phone number"
 		        />
 		
 		        <Openreplay.ORSanitizedView style={styles.sanitizedView}>
@@ -98,13 +108,25 @@ See [how to sanitize data in React Native replays](/rn-sdk/sanitization) for mor
 
 ## Initialization Options
 
-By default, all options are marked as `true`:
+All options are optional; pass `{}` to use the defaults. Some options are only read by the Android SDK, and a few defaults differ between platforms:
 
-- `crashes: Bool` Enables crashlytics.
-- `analytics: Bool` Enables analytics tracking of marked views.
-- `performances: Bool` Enables performance listener.
-- `logs: Bool` Enables logs listener.
-- `screen: Bool` Enables screen recorder.
+| Option | Type | Android default | iOS default | Description |
+|---|---|---|---|---|
+| `crashes` | `boolean` | `true` | `true` | Enables crash reporting. |
+| `analytics` | `boolean` | `true` | `true` | Enables analytics tracking of marked views. |
+| `performances` | `boolean` | `true` | `true` | Enables performance listener. |
+| `logs` | `boolean` | `false` | `true` | Enables logs listener. |
+| `screen` | `boolean` | `true` | `true` | Enables screen recorder. |
+| `debugLogs` | `boolean` | `false` | `false` | Prints SDK debug logs. |
+| `wifiOnly` | `boolean` | `true` | ignored (`false`) | Sends data only over Wi-Fi. |
+| `debugImages` | `boolean` | `false` | ignored | Debug option for captured screenshots. |
+| `fps` | `number` | `1` | ignored | Screen capture rate. |
+| `screenshotFrequency` | `'low' \| 'standard' \| 'high'` | `'low'` | ignored | How often screenshots are taken. |
+| `screenshotQuality` | `'low' \| 'standard' \| 'high'` | `'low'` | ignored | Quality of captured screenshots. |
+
+<Aside type="note">
+	On Android `wifiOnly` defaults to `true`, so sessions are only uploaded over Wi-Fi unless you pass `wifiOnly: false`.
+</Aside>
 
 ## Methods
 
