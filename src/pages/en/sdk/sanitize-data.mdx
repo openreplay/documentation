@@ -37,9 +37,10 @@ There are a set of privacy related options you can pass to the constructor:
 - `obscureTextEmails?: boolean` Obscure emails in text elements. Emails will be converted to a random chain of asterisks. Default: true.
 - `obscureTextNumbers?: boolean` Obscure numbers in text elements. Numbers will be converted to a random chain of asterisks. Default: false.
 - `obscureInputEmails?: boolean` Obscure emails in input fields. Email values will be converted to a random chain of asterisks. Default: true.
-- `obscureInputNumbers?: boolean` Obscure numbers in input fields. Number values will be converted to a random chain of asterisks. Default: false.
+- `obscureInputNumbers?: boolean` Obscure numbers in input fields. Number values will be converted to a random chain of asterisks. Default: true.
 - `obscureInputDates?: boolean` Obscure dates in input fields. Date values will be converted to a random chain of asterisks. Default: false.
 - `defaultInputMode?: 0 | 1 | 2` Default capture mode for input values. Respectively: plain, obscured or ignored. Default: 1 (obscured).
+- `privateMode?: boolean` Mask everything by default, then opt safe areas back in with `data-openreplay-unmask`. See [Private Mode](/sdk/private-mode). Default: false.
 
 Sanitized text, email and numbers are obscured or suppressed before sending the data to OpenReplay servers. Therefore, changes applied to the above options cannot be retroactive and will only apply to newly collected data.
 
@@ -81,6 +82,10 @@ This will result in the following DOM being recorded by the tracker:
 </div>
 ```
 
+- `data-openreplay-unmask` to record an element and its whole subtree (including shadow roots of an unmasked host) in plain when [`privateMode`](/sdk/private-mode) is enabled.
+
+If you add or remove these attributes on elements that are already on the page, call [`resanitize()`](/sdk/methods/resanitize) so the change applies to the ongoing recording.
+
 #### Using the domSanitizer function
 
 - `domSanitizer: (node: Element) => SanitizeLevel` function to avoid having to instrument each HTML component that needs to be sanitized. `SanitizeLevel` can be `Plain` (0), `Obscured` (1) or `Hidden` (2). This function is passed to the tracker's constructor. Below is an example of redacting all HTML elements having a specific CSS class name:
@@ -109,6 +114,39 @@ tracker.start()
 ```
 
 > **Note:** All sanitized elements are masked/redacted at the source (tracker) level so that sensitive data never reaches the OpenReplay instance.
+
+#### Using the captureSanitizer function
+
+- `captureSanitizer: (data: CaptureData) => string | null` filters values the built-in masking leaves in: element attributes, resource URLs, CSS, fonts and inlined SVG sprites. Return the value unchanged, a replacement, or `null` to leave it out. It must be synchronous and fast, since it runs for every recorded attribute; a throw or a non-string result counts as `null`.
+
+```ts
+import type { CaptureData } from '@openreplay/tracker'
+
+type CaptureData =
+  | { kind: 'attribute'; name: string; value: string; node: Element | null }
+  | { kind: 'resource'; resourceType: 'image' | 'stylesheet' | 'svg' | 'timing' | 'base'; value: string; node: Element | null }
+  | { kind: 'css'; source: 'attribute' | 'text' | 'rule' | 'adopted'; value: string; node: Element | null; sourceUrl?: string }
+  | { kind: 'font'; field: 'family' | 'source' | 'descriptors'; value: string; node: null }
+  | { kind: 'svg'; value: string; node: SVGUseElement; sourceUrl: string }
+```
+
+```js
+tracker.configure({
+  projectKey: PROJECT_KEY,
+  captureSanitizer: (d) => {
+    if (d.kind === 'attribute' && d.name.startsWith('data-user-')) return null
+    // strip signed-URL tokens; the tracker still reads the original asset for inlined CSS and sprites
+    if (d.kind === 'resource') return d.value.replace(/([?&])token=[^&#\s]*&?/g, '$1')
+    return d.value
+  },
+})
+```
+
+Page text and input values (use masking), page URLs and titles (use the `urls` option), network requests (use the network `sanitizer`) and console logs are not passed to it.
+
+<Aside type="caution">
+Canvas and cross-domain iFrame capture are turned off while `captureSanitizer` is set.
+</Aside>
 
 ## Sanitize DevTools Data
 

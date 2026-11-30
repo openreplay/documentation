@@ -3,12 +3,13 @@ title: "React Native SDK - tracking inputs"
 metaTitle: "React Native SDK - tracking inputs"
 metaDescription: "Details about tracking the inputs with React Native tracker"
 ---
+import Aside from '~/components/Aside.astro'
 
-Tracker will listen to value change event (debounced) and send resulting value to OpenReplay backend.
+Tracker will send the input's value to OpenReplay backend when the user finishes editing it (the field loses focus on Android, editing ends on iOS). On Android, empty values and values that haven't changed since the last event are not sent.
 
 ## Adding tracked inputs
 
-SDK exports `ORTrackedInput` which you can use as regular TextInput components.
+SDK exports `ORTrackedInput`, a native text field (`EditText` on Android, `UITextField` on iOS) that the tracker observes.
 
 ```js
 import OR from '@openreplay/react-native'
@@ -17,12 +18,21 @@ import OR from '@openreplay/react-native'
 
   <OR.ORTrackedInput
     style={styles.input}
-    onChangeText={onChangeNumber}
-    value={number}
     placeholder="important placeholder"
+    trackingLabel="Search field"
   />
 
 // ...
 ```
+
+<Aside type="caution">
+	`ORTrackedInput` is not a `TextInput`. It is uncontrolled and only `placeholder`, `trackingLabel` and `View` props (such as `style`) are passed to it: `value`, `onChangeText`, `secureTextEntry` and other `TextInput` props have no effect.
+</Aside>
+
+## Props
+
+- `placeholder?: string`: Placeholder text. On iOS it is also used as the input's label in the recording.
+- `trackingLabel?: string`: (Android only) Label reported with the input event. Falls back to `placeholder`, then the view's accessibility label, then `"Input"`.
+
 ## Have questions?
 If you have any questions about this process, feel free to reach out to us on our [Slack](https://slack.openreplay.com) .

@@ -6,71 +6,57 @@ metaDescription: "Details about network interception for React Native tracker"
 
 ## Intercepting the network
 
-ORTracker exports `NetworkListener` that accepts both, tasks and requests, here's how you do it:
+The SDK exports `patchNetwork`, which wraps `fetch` and `XMLHttpRequest` so their requests are recorded. Call it once, after starting the session:
 
-```swift
-import ORTracker
+```js
+import OR from '@openreplay/react-native'
 
-func fetchPokemonData(for name: String) {
-    let networkListener = NetworkListener()
-    let url = URL(string: "https://pokeapi.co/api/v2/pokemon/ditto")!
-    var request = URLRequest(url: url)
-    request.httpMethod = "GET" // This is the default, so it's optional in this case.
-
-    // Start the network listener with the request
-    networkListener.start(request: request)
-
-    // Create a data task
-    let task = URLSession.shared.dataTask(with: request) { data, response, error in
-        if let error = error {
-            print("Error: \(error.localizedDescription)")
-            return
-        }
-
-        if let data = data {
-            do {
-                let json = try JSONSerialization.jsonObject(with: data, options: [])
-								print(json)
-            } catch {
-                print("Error deserializing JSON: \(error)")
-            }
-        }
-        networkListener.finish(response: response, data: data)
-    }
-
-    task.resume()
-	}
+OR.tracker.startSession('yourProjectKey', {}, 'https://openreplay.example.com/ingest')
+OR.patchNetwork(
+  global,
+  (url) => url.includes('openreplay.example.com'), // true = don't record this request
+  { capturePayload: true }
+)
 ```
+
+See [patchNetwork()](/rn-sdk/methods/patch-network) for all parameters and options.
 
 ## Sanitizing the request
 
-Two keys are exported to automatically trim the request/response data: `ignoredKeys` for body and `ignoredHeaders` for headers. Both, request and response will be sanitized, but body will only be affected if its a valid JSON.
+By default the `cookie`, `set-cookie` and `authorization` headers are not recorded, and request/response bodies are only recorded with `capturePayload: true`.
 
-Simply assign a list of strings that you would like to sanitize:
+- `ignoreHeaders`: list of header names to drop (case-insensitive), or `true` to drop all headers.
+- `sanitizer`: function that receives each request/response before it is sent and returns the data to record. A JSON response body is parsed into an object before it is passed in.
 
-```swift
-let networkListener = NetworkListener()
-networkListener.ignoredHeaders = ["mySecretToken"]
-networkListener.ignoredKeys = ["password"]
+```js
+OR.patchNetwork(global, () => false, {
+  capturePayload: true,
+  ignoreHeaders: ['authorization', 'x-api-key'],
+  sanitizer: (data) => {
+    if (data.url.includes('/login')) {
+      data.request.body = null
+    }
+    if (data.response.body && typeof data.response.body === 'object') {
+      delete data.response.body.token
+    }
+    return data
+  },
+})
 ```
 
-It is also possible to change the response data before passing it to the listener:
+## Recording requests manually
 
-```swift
-// ... request
+Requests that don't go through `fetch` or `XMLHttpRequest` (for example ones made from native code) can be recorded with [networkRequest()](/rn-sdk/methods/network-request):
 
-var sanitizedData
-if let data = data {
-	do {
-		let json = try JSONSerialization.jsonObject(with: data, options: [])
-		sanitizedData = customSanitizeFunction(data)
-		print(json)
-	} catch {
-		print("Error deserializing JSON: \(error)")
-	}
-}
-
-networkListener.finish(response: response, data: sanitizedData)
+```js
+OR.tracker.networkRequest(
+  'https://api.example.com/users',
+  'POST',
+  JSON.stringify({ headers: {}, body: { username: 'demo' } }),
+  JSON.stringify({ headers: {}, body: { id: 1 } }),
+  201,
+  150 // duration in ms
+)
 ```
 
 ## Have questions?
