@@ -1,0 +1,196 @@
+---
+/**
+ * A copyable one-line prompt for AI agents (Claude, Gemini, ChatGPT Codex…).
+ * Usage: <AgentPrompt kind="tracker" />  (kinds and all strings: src/agentPrompts.ts)
+ *        <AgentPrompt kind="tracker" variant="subtle" />  compact one-row version for overview pages
+ * The box text follows the page language; the prompt is always English.
+ */
+import { AGENT_PROMPTS, AGENT_PROMPT_UI, AGENT_PROMPT_INTRO, type AgentPromptKind } from '../agentPrompts';
+import { getLanguageFromURL } from '../util';
+
+export interface Props {
+	kind: AgentPromptKind;
+	variant?: 'box' | 'subtle';
+}
+
+const { kind, variant = 'box' } = Astro.props as Props;
+const prompt = AGENT_PROMPTS[kind];
+const ui = AGENT_PROMPT_UI[getLanguageFromURL(Astro.url.pathname)] ?? AGENT_PROMPT_UI.en;
+const { title, copy: copyLabel, copied: copiedLabel } = ui;
+const intro = ui[AGENT_PROMPT_INTRO[kind]];
+---
+
+<aside class={`agent-prompt ${variant}`} aria-label={title}>
+	<p class="title" title={variant === 'subtle' ? intro : undefined}>
+		<span class="icon" aria-hidden="true">
+			<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path>
+			</svg>
+		</span>
+		{title}
+	</p>
+	{variant === 'box' && <p class="intro">{intro}</p>}
+	<div class="prompt-row">
+		<code class="prompt-text" title={prompt}>{prompt}</code>
+		<button type="button" class="copy-btn" data-prompt={prompt} data-copied={copiedLabel} data-copy={copyLabel}>{copyLabel}</button>
+	</div>
+</aside>
+
+<script>
+	document.querySelectorAll<HTMLButtonElement>('.agent-prompt .copy-btn').forEach((btn) => {
+		btn.addEventListener('click', async () => {
+			const text = btn.dataset.prompt ?? '';
+			let copied = false;
+			try {
+				await navigator.clipboard.writeText(text);
+				copied = true;
+			} catch {
+				// Clipboard API unavailable (http, iframe, permissions): select the text and fall back.
+				const code = btn.parentElement?.querySelector('.prompt-text');
+				const sel = window.getSelection();
+				if (code && sel) {
+					const range = document.createRange();
+					range.selectNodeContents(code);
+					sel.removeAllRanges();
+					sel.addRange(range);
+					try {
+						copied = document.execCommand('copy');
+					} catch {
+						copied = false;
+					}
+				}
+			}
+			if (!copied) return;
+			btn.textContent = btn.dataset.copied ?? 'Copied';
+			setTimeout(() => (btn.textContent = btn.dataset.copy ?? 'Copy'), 1500);
+		});
+	});
+</script>
+
+<style>
+	.agent-prompt {
+		padding: 1rem;
+		margin: 1.5rem 0;
+		border-radius: var(--theme-border-radius);
+		background: linear-gradient(to right, rgba(57, 78, 255, 0.12) 10%, rgba(62, 170, 175, 0.12) 100%);
+		border: 1px solid rgba(57, 78, 255, 0.2);
+		outline: 1px solid transparent;
+	}
+
+	.title {
+		line-height: 1;
+		margin: 0 0 0.5rem;
+		font-size: 0.9rem;
+		letter-spacing: 0.05em;
+		font-weight: bold;
+		text-transform: uppercase;
+	}
+
+	.icon svg {
+		width: 1.4em;
+		height: 1.4em;
+		vertical-align: middle;
+	}
+
+	.intro {
+		margin: 0 0 0.5rem;
+		color: var(--theme-text);
+	}
+
+	.prompt-row {
+		display: flex;
+		gap: 0.5rem;
+		align-items: stretch;
+	}
+
+	.prompt-text {
+		flex: 1;
+		min-width: 0;
+		display: block;
+		padding: 0.6rem 0.75rem;
+		border-radius: var(--theme-border-radius);
+		background: var(--theme-bg);
+		border: 1px solid var(--theme-divider, rgba(0, 0, 0, 0.1));
+		font-size: 0.85rem;
+		line-height: 1.45;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		user-select: all;
+	}
+
+	.copy-btn {
+		flex: none;
+		padding: 0 0.9rem;
+		border-radius: var(--theme-border-radius);
+		border: 1px solid rgba(57, 78, 255, 0.35);
+		background: var(--theme-bg);
+		color: var(--theme-text);
+		font-size: 0.85rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.copy-btn:hover {
+		border-color: rgba(57, 78, 255, 0.7);
+	}
+
+	/* Subtle: one quiet row (label · prompt · copy), no gradient, for overview pages. */
+	.agent-prompt.subtle {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.4rem 0.4rem 0.4rem 0.75rem;
+		background: transparent;
+		border: 1px solid var(--theme-divider, rgba(0, 0, 0, 0.1));
+	}
+
+	.subtle .title {
+		flex: none;
+		margin: 0;
+		font-size: 0.8rem;
+		font-weight: 600;
+		letter-spacing: normal;
+		text-transform: none;
+		color: var(--theme-text-light, var(--theme-text));
+		opacity: 0.85;
+		white-space: nowrap;
+	}
+
+	.subtle .icon svg {
+		width: 1.2em;
+		height: 1.2em;
+		margin-right: 0.15rem;
+		color: rgb(110, 125, 255);
+	}
+
+	.subtle .prompt-row {
+		flex: 1;
+		min-width: 0;
+		gap: 0.4rem;
+	}
+
+	.subtle .prompt-text {
+		padding: 0.35rem 0.6rem;
+		font-size: 0.8rem;
+		border-color: transparent;
+		opacity: 0.85;
+	}
+
+	.subtle .copy-btn {
+		padding: 0 0.7rem;
+		font-size: 0.8rem;
+		border-color: var(--theme-divider, rgba(0, 0, 0, 0.1));
+	}
+
+	@media (max-width: 640px) {
+		.agent-prompt.subtle {
+			flex-wrap: wrap;
+			gap: 0.4rem;
+			padding: 0.5rem;
+		}
+		.subtle .prompt-row {
+			flex-basis: 100%;
+		}
+	}
+</style>

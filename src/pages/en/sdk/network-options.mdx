@@ -18,16 +18,18 @@ network?: {
   sanitizer: (RequestResponseData) => RequestResponseData | null;
   captureInIframes: boolean;
   axiosInstances: AxiosInstance[];
-  useProxy?: boolean;
-	tokenUrlMatcher?: (url: string) => boolean;
+  tokenUrlMatcher?: (url: string) => boolean;
+  disabled?: boolean;
 }
 ```
 
-- `useProxy`: Switches tracker from patching window.fetch/window.XMLRequest to using proxy objects. Default: `true`.
+Fetch, XHR, axios and `sendBeacon` requests are captured automatically.
+
+- `disabled`: Turns network capture off entirely. Default: `false`.
 - `failuresOnly`: Captures requests having 4xx-5xx HTTP status code. Default: `false`.
-- `sessionTokenHeader`: In case you have enabled some of our backend [integrations](/integrations) (i.e. Sentry), you can use this option to specify the header name (or activate default one 'X-OpenReplay-SessionToken' by putting option to `true`). This latter gets appended automatically to each fetch/XHR request to contain the OpenReplay sessionToken's value. Default: `false`.
-- `tokenUrlMatcher`: Gets current tracker request's url and returns `boolean`. If present, `sessionTokenHeader` will only be applied when this function returns `true`. Default: `undefined`.
-- `ignoreHeaders`: Helps define a list of headers you don't wish to capture. Set its value to `false` to capture all of them (`true` if none). Default: `['Cookie', 'Set-Cookie', 'Authorization']` so sensitive headers won't be captured.
+- `sessionTokenHeader`: In case you have enabled some of our backend [integrations](/integrations) (i.e. Sentry), you can use this option to specify the header name (or activate default one 'X-OpenReplay-SessionToken' by putting option to `true`). This latter gets appended automatically to each fetch/XHR request to contain the OpenReplay sessionToken's value. A custom header makes cross-origin requests preflighted, so your API must list it in `Access-Control-Allow-Headers`. Default: `false`.
+- `tokenUrlMatcher`: Gets the absolute URL of the outgoing request and returns `boolean`. If present, `sessionTokenHeader` will only be applied when this function returns `true`; without it, the header is added to every request. Default: `undefined`.
+- `ignoreHeaders`: Helps define a list of headers you don't wish to capture. Set its value to `false` to capture all of them (`true` if none). Default: `['cookie', 'set-cookie', 'authorization']` so sensitive headers won't be captured.
 - `capturePayload`: Stores request/response body payloads. This might be quite useful for troubleshooting purposes, but can become heavy on the network usage if your application extensively uses Fetch/XHR requests. Default: `false`.
 
 <Aside type="caution">
@@ -35,8 +37,12 @@ network?: {
 </Aside>
 
 - `captureInIframes`: To disable network tracking inside iFrames. Default: `true`.
-- `axiosInstances`: Useful in specific situations to track custom axios instances, if the regular configuration (proxy api) isn't working. Default: `undefined`.
-- `sanitizer`: Sanitize sensitive data from Fetch/XHR request/response or ignore request completely. You can redact fields on the request object by modifying then returning it from the function (see examples below). Sanitization is applied **after** all the filtering and modifications induced by other options (that is, argument won't contain `body` payload if `capturePayload` was not explicitly set to `true`).
+- `axiosInstances`: Axios (0.x and 1.x) requests are captured automatically. This option is only needed for axios instances with a custom adapter (a native HTTP bridge, a mock, `env.fetch`); requests are not recorded twice. Default: `undefined`.
+- `sanitizer`: Sanitize sensitive data from Fetch/XHR request/response or ignore request completely. You can redact fields on the request object by modifying then returning it from the function (see examples below). Sanitization is applied **after** all the filtering and modifications induced by other options (that is, argument won't contain `body` payload if `capturePayload` was not explicitly set to `true`). Common sensitive fields such as `password` and `token` in request and response bodies are masked automatically, but your `sanitizer` should still handle app-specific secrets.
+
+<Aside type="note">
+	With [`privateMode`](/sdk/private-mode) enabled, request URLs are masked and headers and bodies are not recorded, regardless of the options above.
+</Aside>
 
 ```typescript
 interface RequestData {

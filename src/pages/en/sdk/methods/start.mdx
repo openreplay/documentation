@@ -17,9 +17,9 @@ The `start` method accepts an optional parameter where you can customize differe
 - `userID: string`: used to manually set the user ID to track it across sessions. This is a string value and it can be anything you want.
 - `metadata: Record<string, string>`: manually set metadata values. Check the [Metadata section](/session-replay/metadata) to learn more about this feature.
 - `forceNew: boolean`: used to force a new session after page refresh. By default it's set to `false`, so after a refresh the session is kept.
-- `sessionToken: string`: used is some integrations.
+- `sessionHash: string`: continues the session identified by this hash, as returned by [`stop()`](/sdk/methods/stop). This is useful when sessions traverse different subdomains on your web app but you want to stitch them into a single recording. In case it's not possible to continue the session (doesn't exist or is finished), the tracker will automatically start a new one. More details on this [here](/troubleshooting/session-recordings#replays-are-broken-across-subdomains).
 - `assistOnly: boolean`: launches tracker in assist-only mode which will skip sending session data to backend (EE edition feature)
-- `startCallback?: (result: StartPromiseReturn) => void`: A callback triggered when the tracker starts or fails to start. Returns either success or failure information.
+- `startCallback?: (result: StartPromiseReturn) => void`: **Deprecated**, kept for snippet compatibility only; use `start().then()` instead. A callback triggered when the tracker starts or fails to start. Returns either success or failure information.
 
 
 ### Return value
@@ -56,4 +56,6 @@ export type StartPromiseReturn = SuccessfulStart | UnsuccessfulStart;
 ```
 
 - **Success case**: If successful, the promise will return sessionID, sessionToken, and userUUID.
-- **Failure case**: If unsuccessful, it will return reason and success: false.
+- **Failure case**: If unsuccessful, it will return reason and success: false. The reason is `'canceled'` when `stop()` or `discard()` was called before the start completed.
+
+When using the class (`new Tracker(options)`), the promise **rejects** if the tracker could not initialize (no HTTPS, `doNotTrack`, unsupported browser, a second tracker instance). The `tracker` singleton never rejects and resolves `{ success: false, reason }` instead.

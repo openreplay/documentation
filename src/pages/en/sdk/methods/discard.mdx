@@ -1,0 +1,34 @@
+---
+title: "JavaScript SDK - 'discard' method"
+metaTitle: "JavaScript SDK - 'discard' method"
+metaDescription: "Details about the 'discard' method from OpenReplay's SDK"
+---
+import Aside from '~/components/Aside.astro'
+
+This method stops recording for good without sending what is still buffered, for example when the user withdraws consent. Unlike [`stop()`](/sdk/methods/stop), which flushes buffered data, `discard()` drops pending messages, canvas uploads and analytics batches (uploads and analytics requests in flight are aborted). It also clears the tracker's own keys from the configured `localStorage` / `sessionStorage` (session token, tab id, device id, offline buffer, analytics identity); other app storage is left alone.
+
+<Aside type="caution">
+Data that was already sent stays on the server. After `discard()`, the page can't record again until it reloads.
+</Aside>
+
+After calling it, tracker methods are no-ops (`start()` resolves `{ success: false }`), `tracker.analytics` sends nothing and stores no ids, and a second tracker instance on the page is refused.
+
+With `crossdomain.enabled`, the trackers in cross-origin iFrames discard too, the next time they poll the parent (within about a quarter of a second). The iFrame needs a tracker version that supports `discard()` as well.
+
+## Signature
+
+```ts
+discard(): void
+```
+
+## Return value
+
+This method does not return any value.
+
+## Example
+
+```js
+consentBanner.onWithdraw(() => {
+  tracker.discard()
+})
+```
