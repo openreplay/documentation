@@ -1,0 +1,41 @@
+---
+/** Context row under a guide's title: which catalogue group it belongs to and which route it uses. */
+import LogIcon from './LogIcon.astro';
+import { LOG_CATEGORIES, LOG_ROUTES, LOG_SOURCES } from './sources';
+
+export interface Props {
+	id: string;
+}
+
+const source = LOG_SOURCES.find((s) => s.id === Astro.props.id);
+if (!source) throw new Error(`Unknown log source "${Astro.props.id}"`);
+const category = LOG_CATEGORIES.find((c) => c.id === source.cat)!;
+const route = LOG_ROUTES[source.route];
+---
+
+<div class="or-logsrc">
+	<LogIcon source={source} size="lg" />
+	<div class="or-logsrc-tx">
+		<a href={`/logs#${category.id}`}>{category.title}</a>
+		<span>Sends through the {route.title}</span>
+	</div>
+</div>
+
+<style is:global>
+	.content .or-logsrc {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		margin: -2px 0 18px;
+	}
+	.content .or-logsrc-tx {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		min-width: 0;
+		font-size: 13px;
+		line-height: 1.35;
+	}
+	.content .or-logsrc-tx a { font-weight: 600; width: fit-content; }
+	.content .or-logsrc-tx span { color: var(--text-3); }
+</style>

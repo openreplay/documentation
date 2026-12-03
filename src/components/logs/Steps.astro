@@ -1,0 +1,75 @@
+---
+/**
+ * Numbered steps. Wrap a run of `### Step title` sections:
+ *
+ *   <Steps>
+ *
+ *   ### Install the packages
+ *   ...
+ *
+ *   </Steps>
+ *
+ * Each h3 gets a number on a rail that runs down the left of the steps.
+ */
+---
+
+<div class="or-steps"><slot /></div>
+
+<style is:global>
+	/* Step headings render as `.heading-wrapper.level-h3`. From 50em up, index.css hangs
+	   the wrapper 2rem into the gutter (room for the anchor icon), so the number is placed
+	   from the wrapper's own edge: hang minus gutter. */
+	.content .or-steps {
+		--or-step-gutter: 44px;
+		--or-step-hang: 0px;
+		counter-reset: or-step;
+		position: relative;
+		margin: 8px 0 22px;
+		padding-inline-start: var(--or-step-gutter);
+	}
+	/* the rail, from the first number down to the last step's content */
+	.content .or-steps::before {
+		content: '';
+		position: absolute;
+		inset-inline-start: 13px;
+		top: 34px;
+		bottom: 18px;
+		width: 2px;
+		border-radius: 2px;
+		background: linear-gradient(var(--accent-ring), var(--border-soft));
+	}
+	.content .or-steps > .heading-wrapper.level-h3 {
+		counter-increment: or-step;
+		position: relative;
+		margin-top: 30px;
+	}
+	.content .or-steps > .heading-wrapper.level-h3:first-child { margin-top: 2px; }
+	.content .or-steps > .heading-wrapper.level-h3::before {
+		content: counter(or-step);
+		position: absolute;
+		inset-inline-start: calc(var(--or-step-hang) - var(--or-step-gutter));
+		top: 50%;
+		translate: 0 -50%;
+		width: 28px;
+		height: 28px;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: var(--surface);
+		color: var(--accent);
+		font: 700 13px/1 var(--fd);
+		box-shadow: inset 0 0 0 1.5px var(--accent-ring), 0 0 0 4px var(--page);
+	}
+	@media (min-width: 50em) {
+		.content .or-steps { --or-step-hang: 2rem; }
+	}
+	.content .or-steps pre { margin-bottom: 14px; }
+	.content .or-steps > :last-child { margin-bottom: 0; }
+
+	@media (max-width: 520px) {
+		.content .or-steps { --or-step-gutter: 36px; }
+		.content .or-steps::before { inset-inline-start: 11px; }
+		.content .or-steps > .heading-wrapper.level-h3::before { width: 24px; height: 24px; font-size: 12px; }
+	}
+</style>

@@ -1,0 +1,62 @@
+---
+title: "HTTP (JSON) logs"
+metaTitle: "Send HTTP (JSON) logs to OpenReplay"
+metaDescription: "Send logs as plain JSON with any HTTP client. Use this when a tool cannot speak OTLP. The format is compatible with SigNoz /logs/json."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="http" />
+
+<LogEndpoint />
+
+## Prerequisites
+
+- An OpenReplay project and an ingest key. In OpenReplay, open **Preferences → OpenTelemetry** and create a key; it is shown once.
+
+## Setup
+
+<Steps>
+
+### Send a request
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/logs/json \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "timestamp": 1764770000,
+    "severity_text": "error",
+    "message": "payment declined",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+    "attributes": {"order.id": "A-1042"},
+    "resources": {"service.name": "payments"}
+  }]'
+```
+
+### Map your fields
+
+| Field | Description |
+| --- | --- |
+| `message` or `body` | The log line. Objects are stored as structured bodies. |
+| `timestamp` | Unix time in seconds, milliseconds, microseconds or nanoseconds, or an RFC 3339 string. Defaults to the time the request arrives. |
+| `severity_text`, `severity_number` | Either one is enough. A `level` field also works. |
+| `trace_id`, `span_id` | Hex IDs that link the log to a trace. `traceId` and `spanId` are accepted too. |
+| `attributes` | Key-value pairs for this record. Any other top-level field becomes an attribute. |
+| `resources` | Attributes of the source, such as `service.name`. |
+
+The body can be a JSON array, a single object or newline-delimited JSON. Gzip it with `Content-Encoding: gzip`.
+
+</Steps>
+
+## Verify
+
+<LogVerify />
+
+## Troubleshooting
+
+<LogTroubleshooting />

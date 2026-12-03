@@ -1,0 +1,56 @@
+---
+/** Tile grid of the guides in one catalogue group, for the Logs overview. */
+import LogIcon from './LogIcon.astro';
+import { LOG_SOURCES, type LogCategoryId } from './sources';
+
+export interface Props {
+	cat: LogCategoryId;
+}
+
+const items = LOG_SOURCES.filter((s) => s.cat === Astro.props.cat);
+---
+
+<ul class="or-logtiles" role="list">
+	{items.map((s) => (
+		<li data-name={s.name.toLowerCase()} data-id={s.id}>
+			<a class="or-logtile" href={`/logs/${s.id}`}>
+				<LogIcon source={s} />
+				<span>{s.name}</span>
+			</a>
+		</li>
+	))}
+</ul>
+
+<style is:global>
+	.content ul.or-logtiles {
+		list-style: none;
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 10px;
+		margin: 0 0 8px;
+		padding: 0;
+	}
+	.content ul.or-logtiles > li { margin: 0; padding: 0; }
+	.content ul.or-logtiles > li[hidden] { display: none; }
+	.content a.or-logtile {
+		display: flex;
+		align-items: center;
+		gap: 11px;
+		height: 100%;
+		padding: 11px 12px;
+		border: 1px solid var(--or-border);
+		border-radius: 12px;
+		background: var(--surface);
+		color: var(--text);
+		font-size: 14px;
+		font-weight: 500;
+		line-height: 1.25;
+		box-shadow: var(--shadow);
+		transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
+	}
+	.content a.or-logtile:hover { border-color: var(--accent-ring); box-shadow: var(--shadow-md); }
+	.content a.or-logtile:active { transform: scale(0.98); }
+	.content a.or-logtile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	@media (max-width: 1100px) { .content ul.or-logtiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+	@media (max-width: 640px) { .content ul.or-logtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
