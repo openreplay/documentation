@@ -1,3 +1,5 @@
+import { LOG_CATEGORIES, LOG_SOURCES } from '../../components/logs/sources'
+
 export type LocalizedText =
   | string
   | { en: string; fr?: string; es?: string; ru?: string; zh?: string; 'ar-ae'?: string; ja?: string; pt?: string; de?: string; ko?: string; it?: string }
@@ -306,6 +308,20 @@ const nav: NavItem = {
     },
     {
       text: 'Co-browsing', slug: 'co-browsing', icon: 'co-browsing', children: []
+    },
+    {
+      text: { en: 'Logs', fr: 'Logs', es: 'Logs', ru: 'Логи', zh: '日志', 'ar-ae': 'السجلات', ja: 'ログ', pt: 'Logs', de: 'Logs', ko: '로그', it: 'Log' },
+      slug: 'logs',
+      icon: 'logs',
+      children: [
+        { text: { en: 'Overview', fr: 'Aperçu', es: 'Descripción general', ru: 'Обзор', zh: '概览', 'ar-ae': 'نظرة عامة', ja: '概要', pt: 'Visão geral', de: 'Überblick', ko: '개요', it: 'Panoramica' }, slug: 'logs', children: [] },
+        // One group per catalogue category; the guides live in src/pages/en/logs/ (English only).
+        ...LOG_CATEGORIES.map((cat) => ({
+          text: cat.title,
+          slug: null,
+          children: LOG_SOURCES.filter((s) => s.cat === cat.id).map((s) => ({ text: s.name, slug: `logs/${s.id}`, children: [] })),
+        })),
+      ]
     },
     {
       text: { en: 'Platform', fr: 'Plateforme', es: 'Plataforma', ru: 'Платформа', zh: '平台', 'ar-ae': 'المنصة', ja: 'プラットフォーム', pt: 'Plataforma', de: 'Plattform', ko: '플랫폼', it: 'Piattaforma' },

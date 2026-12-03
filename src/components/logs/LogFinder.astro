@@ -1,0 +1,107 @@
+---
+/**
+ * Filter box for the Logs overview catalogue. Hides tiles that don't match and any
+ * `.or-logcat` group left empty; shows a pointer to the generic guides when nothing matches.
+ */
+import { LOG_SOURCES } from './sources';
+---
+
+<div class="or-logfind" data-or-logfind>
+	<label class="or-logfind-box">
+		<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"></circle><path d="m13.2 13.2 3.3 3.3"></path></svg>
+		<span class="sr-only">Filter sources</span>
+		<input type="search" placeholder={`Filter ${LOG_SOURCES.length} sources: Python, NGINX, Lambda…`} autocomplete="off" spellcheck="false" />
+		<kbd aria-hidden="true">/</kbd>
+	</label>
+	<p class="or-logfind-empty" role="status" aria-live="polite"></p>
+</div>
+
+<script>
+	const root = document.querySelector<HTMLElement>('[data-or-logfind]');
+	if (root) {
+		const input = root.querySelector('input')!;
+		const status = root.querySelector<HTMLElement>('.or-logfind-empty')!;
+		const groups = [...document.querySelectorAll<HTMLElement>('.or-logcat')];
+		const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+		const run = () => {
+			const q = norm(input.value);
+			let shown = 0;
+			groups.forEach((g) => {
+				const groupHit = q !== '' && norm(g.dataset.title ?? '').includes(q);
+				let n = 0;
+				g.querySelectorAll<HTMLElement>('li[data-name]').forEach((li) => {
+					const hit = !q || groupHit || norm(li.dataset.name!).includes(q) || norm(li.dataset.id!).includes(q);
+					li.hidden = !hit;
+					if (hit) n++;
+				});
+				g.hidden = n === 0;
+				shown += n;
+			});
+			root.classList.toggle('is-empty', shown === 0);
+			status.textContent = shown === 0
+				? `No guide matches “${input.value.trim()}”. The generic routes below cover most other sources.`
+				: q ? `${shown} ${shown === 1 ? 'guide' : 'guides'}` : '';
+		};
+		input.addEventListener('input', run);
+		input.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape' && input.value) { input.value = ''; run(); }
+			if (e.key === 'Enter') {
+				const first = document.querySelector<HTMLAnchorElement>('.or-logcat:not([hidden]) li:not([hidden]) a');
+				if (first && input.value) first.click();
+			}
+		});
+		document.addEventListener('keydown', (e) => {
+			const t = e.target as HTMLElement;
+			if (e.key !== '/' || e.metaKey || e.ctrlKey || t.closest('input, textarea, [contenteditable]')) return;
+			e.preventDefault();
+			input.focus();
+		});
+	}
+</script>
+
+<style is:global>
+	.content .or-logfind { margin: 4px 0 6px; }
+	.content .or-logfind-box {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 44px;
+		padding: 0 10px 0 14px;
+		border: 1px solid var(--or-border);
+		border-radius: 12px;
+		background: var(--surface);
+		box-shadow: var(--shadow);
+		color: var(--text-3);
+		cursor: text;
+		transition: border-color 0.15s ease, box-shadow 0.15s ease;
+	}
+	.content .or-logfind-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+	.content .or-logfind-box svg { width: 18px; height: 18px; flex: none; }
+	.content .or-logfind-box input {
+		flex: 1;
+		min-width: 0;
+		height: 100%;
+		border: 0;
+		background: none;
+		outline: none;
+		color: var(--text);
+		font: 400 16px/1 var(--fb);
+	}
+	.content .or-logfind-box input::placeholder { color: var(--text-3); }
+	.content .or-logfind-box input::-webkit-search-cancel-button { display: none; }
+	.content .or-logfind-box kbd { flex: none; }
+	.content .or-logfind-box:focus-within kbd { visibility: hidden; }
+	.content .or-logfind-empty { min-height: 0; margin: 8px 2px 0; font-size: 13px; color: var(--text-3); }
+	.content .or-logfind-empty:empty { display: none; }
+	.content .or-logfind.is-empty .or-logfind-empty {
+		padding: 14px 16px;
+		border-radius: 12px;
+		background: var(--accent-soft);
+		border: 1px solid var(--accent-ring);
+		color: var(--text-2);
+		font-size: 14px;
+	}
+	.content .or-logcat[hidden] { display: none; }
+	@media (hover: none) { .content .or-logfind-box kbd { display: none; } }
+</style>

@@ -1,0 +1,434 @@
+---
+/**
+ * "Your endpoint" panel for the Logs guides.
+ * Readers pick OpenReplay Cloud or self-hosted (with their domain) and can paste an ingest key;
+ * every code sample on the page is rewritten in place. Examples are authored with the Cloud
+ * defaults below, so the page reads correctly without JavaScript.
+ * Mode and domain persist in localStorage; the key lives in sessionStorage only.
+ * The same script adds a Copy button to every code block on the page.
+ */
+---
+
+<section class="or-ep-panel" aria-labelledby="or-ep-title" data-or-ep>
+	<div class="or-ep-head">
+		<p class="or-ep-title" id="or-ep-title">Your endpoint</p>
+		<div class="or-ep-seg" role="radiogroup" aria-label="Where OpenReplay runs">
+			<span class="or-ep-thumb" aria-hidden="true"></span>
+			<button type="button" role="radio" aria-checked="true" data-mode="cloud">Cloud</button>
+			<button type="button" role="radio" aria-checked="false" data-mode="self">Self-hosted</button>
+		</div>
+	</div>
+	<div class="or-ep-fields">
+		<label class="or-ep-field" data-domain hidden>
+			<span>Domain</span>
+			<input type="text" name="domain" placeholder="openreplay.example.com" inputmode="url" spellcheck="false" autocomplete="off" autocapitalize="off" />
+		</label>
+		<label class="or-ep-field">
+			<span>Ingest key</span>
+			<input type="text" name="key" placeholder="Optional, fills in the examples" spellcheck="false" autocomplete="off" autocapitalize="off" />
+		</label>
+	</div>
+	<div class="or-ep-url">
+		<code data-ep="LOGS">https://api.openreplay.com/ingest/v1/otlp/v1/logs</code>
+		<button type="button" class="or-ep-copy" data-copy-url>Copy</button>
+	</div>
+	<p class="or-ep-hint">Examples on this page use these values. The domain is remembered in this browser; the key is kept only until you close the tab.</p>
+</section>
+
+<script>
+	type Mode = 'cloud' | 'self';
+	type TokenId = 'LOGS' | 'JSON' | 'OTLP' | 'PATH' | 'HOST' | 'KEY';
+
+	const CLOUD = 'https://api.openreplay.com/ingest';
+	const KEY_PLACEHOLDER = '<YOUR_INGEST_KEY>';
+	const MODE_KEY = 'or-logs-endpoint';
+	const SECRET_KEY = 'or-logs-ingest-key';
+
+	// Authored values, longest first so a URL wins over its own prefix.
+	const DEFAULTS: [TokenId, string][] = [
+		['LOGS', `${CLOUD}/v1/otlp/v1/logs`],
+		['JSON', `${CLOUD}/v1/otlp/logs/json`],
+		['OTLP', `${CLOUD}/v1/otlp`],
+		['PATH', '/ingest/v1/otlp/v1/logs'],
+		['HOST', 'api.openreplay.com'],
+		['KEY', KEY_PLACEHOLDER],
+	];
+	const PATTERN = new RegExp(DEFAULTS.map(([, v]) => v.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|'), 'g');
+	const ID_BY_VALUE = new Map(DEFAULTS.map(([id, v]) => [v, id]));
+
+	const state: { mode: Mode; domain: string; key: string } = { mode: 'cloud', domain: '', key: '' };
+	try {
+		const saved = JSON.parse(localStorage.getItem(MODE_KEY) || '{}');
+		if (saved.mode === 'self' || saved.mode === 'cloud') state.mode = saved.mode;
+		if (typeof saved.domain === 'string') state.domain = saved.domain;
+		state.key = sessionStorage.getItem(SECRET_KEY) || '';
+	} catch {
+		/* storage blocked: keep defaults */
+	}
+
+	function values(): Record<TokenId, string> {
+		const domain = state.domain.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+		const base = state.mode === 'cloud' ? CLOUD : `https://${domain || 'openreplay.example.com'}/ingest`;
+		const otlp = `${base}/v1/otlp`;
+		return {
+			LOGS: `${otlp}/v1/logs`,
+			JSON: `${otlp}/logs/json`,
+			OTLP: otlp,
+			PATH: new URL(base).pathname + '/v1/otlp/v1/logs',
+			HOST: new URL(base).hostname,
+			KEY: state.key.trim() || KEY_PLACEHOLDER,
+		};
+	}
+
+	/**
+	 * Wrap every authored value inside `root` in <span data-ep>. Syntax highlighting can split one
+	 * value across several token spans, so matching runs on the joined text and the wrapper is
+	 * placed where the value starts (taking that token's colour); the rest is trimmed from the
+	 * following text nodes.
+	 */
+	function tokenize(root: Element) {
+		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		const nodes: Text[] = [];
+		while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+		if (!nodes.length) return;
+		const starts: number[] = [];
+		let text = '';
+		for (const n of nodes) {
+			starts.push(text.length);
+			text += n.data;
+		}
+		const matches = [...text.matchAll(PATTERN)];
+		for (let m = matches.length - 1; m >= 0; m--) {
+			const match = matches[m];
+			const from = match.index!;
+			const to = from + match[0].length;
+			let i = nodes.length - 1;
+			while (starts[i] > from) i--;
+			// trim the tail of the value from later nodes
+			for (let j = i + 1; j < nodes.length && starts[j] < to; j++) {
+				const cut = Math.min(to - starts[j], nodes[j].data.length);
+				nodes[j].data = nodes[j].data.slice(cut);
+			}
+			const node = nodes[i];
+			const offset = from - starts[i];
+			const after = node.splitText(offset);
+			after.data = after.data.slice(Math.min(match[0].length, after.data.length));
+			const span = document.createElement('span');
+			span.className = 'or-ep-v';
+			span.dataset.ep = ID_BY_VALUE.get(match[0]);
+			span.textContent = match[0];
+			node.parentNode!.insertBefore(span, after);
+		}
+	}
+
+	const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+	function apply(flash: boolean) {
+		const v = values();
+		document.querySelectorAll<HTMLElement>('[data-ep]').forEach((el) => {
+			const next = v[el.dataset.ep as TokenId];
+			if (next === undefined || el.textContent === next) return;
+			el.textContent = next;
+			if (flash && !reduceMotion.matches && el.classList.contains('or-ep-v')) {
+				el.classList.remove('is-changed');
+				void el.offsetWidth; // restart the highlight
+				el.classList.add('is-changed');
+			}
+		});
+	}
+
+	function save() {
+		try {
+			localStorage.setItem(MODE_KEY, JSON.stringify({ mode: state.mode, domain: state.domain }));
+			if (state.key) sessionStorage.setItem(SECRET_KEY, state.key);
+			else sessionStorage.removeItem(SECRET_KEY);
+		} catch {
+			/* ignore */
+		}
+	}
+
+	async function copyText(text: string, btn: HTMLButtonElement) {
+		try {
+			await navigator.clipboard.writeText(text);
+			btn.textContent = 'Copied';
+		} catch {
+			btn.textContent = 'Press ⌘C';
+		}
+		btn.classList.add('is-done');
+		setTimeout(() => {
+			btn.textContent = 'Copy';
+			btn.classList.remove('is-done');
+		}, 1600);
+	}
+
+	function init() {
+		const article = document.getElementById('article') ?? document.body;
+		article.querySelectorAll('pre code, :not(pre) > code').forEach((el) => {
+			if (!el.closest('[data-or-ep]')) tokenize(el);
+		});
+
+		// Copy buttons on every code block. The button sits on a wrapper, not in the <pre>,
+		// so it stays put when a long line scrolls the block sideways.
+		article.querySelectorAll<HTMLPreElement>('pre').forEach((pre) => {
+			if (pre.parentElement?.classList.contains('or-has-copy')) return;
+			let host = pre.closest<HTMLElement>('figure.code-snippet');
+			if (!host) {
+				host = document.createElement('div');
+				host.className = 'or-codewrap';
+				pre.before(host);
+				host.appendChild(pre);
+			}
+			const btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'or-code-copy';
+			btn.textContent = 'Copy';
+			btn.setAttribute('aria-label', 'Copy code');
+			btn.addEventListener('click', () => copyText(pre.innerText.replace(/\n$/, ''), btn));
+			host.classList.add('or-has-copy');
+			host.appendChild(btn);
+		});
+
+		const panel = document.querySelector<HTMLElement>('[data-or-ep]');
+		if (panel) {
+			const seg = panel.querySelector<HTMLElement>('.or-ep-seg')!;
+			const radios = [...panel.querySelectorAll<HTMLButtonElement>('[data-mode]')];
+			const domainField = panel.querySelector<HTMLElement>('[data-domain]')!;
+			const domain = panel.querySelector<HTMLInputElement>('input[name=domain]')!;
+			const key = panel.querySelector<HTMLInputElement>('input[name=key]')!;
+			domain.value = state.domain;
+			key.value = state.key;
+
+			const setMode = (mode: Mode, focus = false) => {
+				state.mode = mode;
+				seg.dataset.mode = mode;
+				radios.forEach((r) => {
+					const on = r.dataset.mode === mode;
+					r.setAttribute('aria-checked', String(on));
+					r.tabIndex = on ? 0 : -1;
+				});
+				domainField.hidden = mode !== 'self';
+				if (focus && mode === 'self' && !state.domain) domain.focus();
+			};
+			setMode(state.mode);
+
+			radios.forEach((r) =>
+				r.addEventListener('click', () => {
+					setMode(r.dataset.mode as Mode, true);
+					save();
+					apply(true);
+				})
+			);
+			seg.addEventListener('keydown', (e) => {
+				if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+				e.preventDefault();
+				const next: Mode = state.mode === 'cloud' ? 'self' : 'cloud';
+				setMode(next);
+				radios.find((r) => r.dataset.mode === next)?.focus();
+				save();
+				apply(true);
+			});
+			domain.addEventListener('input', () => {
+				state.domain = domain.value;
+				save();
+				apply(true);
+			});
+			key.addEventListener('input', () => {
+				state.key = key.value;
+				save();
+				apply(true);
+			});
+			panel.querySelector<HTMLButtonElement>('[data-copy-url]')!.addEventListener('click', (e) =>
+				copyText(values().LOGS, e.currentTarget as HTMLButtonElement)
+			);
+			// The segmented thumb only animates after first paint, so a saved "Self-hosted" doesn't slide in on load.
+			requestAnimationFrame(() => panel.classList.add('is-ready'));
+		}
+		apply(false);
+	}
+
+	init();
+</script>
+
+<style is:global>
+	.content .or-ep-panel {
+		margin: 6px 0 30px;
+		padding: 16px 18px 14px;
+		border: 1px solid var(--or-border);
+		border-radius: 14px;
+		background: var(--surface);
+		box-shadow: var(--shadow);
+	}
+	.content .or-ep-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 12px;
+	}
+	/* Panel label; the section is named by it via aria-labelledby. */
+	.content .or-ep-panel .or-ep-title {
+		margin: 0;
+		padding: 0;
+		border: 0;
+		font-family: var(--fd);
+		font-size: 15.5px;
+		font-weight: 700;
+		letter-spacing: -0.005em;
+		color: var(--text);
+		line-height: 1.3;
+	}
+
+	/* segmented control with a sliding thumb */
+	.or-ep-seg {
+		position: relative;
+		display: inline-grid;
+		grid-template-columns: 1fr 1fr;
+		padding: 2px;
+		border-radius: 10px;
+		background: var(--surface-2);
+		border: 1px solid var(--or-border);
+		isolation: isolate;
+	}
+	.or-ep-seg button {
+		position: relative;
+		z-index: 1;
+		border: 0;
+		background: none;
+		padding: 5px 13px;
+		border-radius: 8px;
+		font: 500 13.5px/1.3 var(--fb);
+		color: var(--text-2);
+		cursor: pointer;
+		white-space: nowrap;
+		transition: color 0.2s ease;
+	}
+	.or-ep-seg button[aria-checked='true'] { color: var(--text); }
+	.or-ep-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+	.or-ep-thumb {
+		position: absolute;
+		z-index: 0;
+		top: 2px;
+		bottom: 2px;
+		left: 2px;
+		width: calc(50% - 2px);
+		border-radius: 8px;
+		background: var(--surface);
+		box-shadow: 0 1px 2px rgba(17, 17, 17, 0.06), 0 2px 8px rgba(17, 17, 17, 0.06);
+	}
+	.or-ep-seg[data-mode='self'] .or-ep-thumb { transform: translateX(100%); }
+	.or-ep-panel.is-ready .or-ep-thumb { transition: transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1); }
+	:root.theme-dark .or-ep-thumb { background: #2a2a35; box-shadow: none; }
+
+	.or-ep-fields {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin-bottom: 10px;
+	}
+	.or-ep-field {
+		flex: 1 1 220px;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		font-size: 12.5px;
+		font-weight: 600;
+		color: var(--text-2);
+	}
+	.or-ep-field[hidden] { display: none; }
+	.or-ep-field input {
+		width: 100%;
+		height: 36px;
+		padding: 0 11px;
+		border-radius: 9px;
+		border: 1px solid var(--or-border);
+		background: var(--page);
+		color: var(--text);
+		/* 16px keeps iOS from zooming the page on focus */
+		font: 400 16px/1 var(--fm);
+		letter-spacing: -0.01em;
+		transition: border-color 0.15s ease, box-shadow 0.15s ease;
+	}
+	.or-ep-field input::placeholder { color: var(--text-3); font-family: var(--fb); font-size: 14px; letter-spacing: 0; }
+	.or-ep-field input:focus {
+		outline: none;
+		border-color: var(--accent);
+		box-shadow: 0 0 0 3px var(--accent-ring);
+	}
+
+	.or-ep-url {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 6px 6px 6px 12px;
+		border-radius: 10px;
+		background: var(--or-code-bg);
+	}
+	.content .or-ep-url code {
+		flex: 1;
+		min-width: 0;
+		padding: 0;
+		background: none;
+		color: var(--or-code-text);
+		font-size: 13px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		word-break: normal;
+	}
+	.or-ep-copy,
+	.or-code-copy {
+		flex: none;
+		height: 26px;
+		padding: 0 10px;
+		border-radius: 7px;
+		border: 1px solid rgba(255, 255, 255, 0.14);
+		background: rgba(255, 255, 255, 0.06);
+		color: #e9e9f5;
+		font: 500 12px/1 var(--fb);
+		cursor: pointer;
+		transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+	}
+	.or-ep-copy:hover,
+	.or-code-copy:hover { background: rgba(255, 255, 255, 0.14); }
+	.or-ep-copy:active,
+	.or-code-copy:active { transform: scale(0.96); }
+	.or-ep-copy:focus-visible,
+	.or-code-copy:focus-visible { outline: 2px solid #8a94ff; outline-offset: 1px; }
+	.or-ep-copy.is-done,
+	.or-code-copy.is-done { border-color: rgba(138, 148, 255, 0.6); color: #fff; }
+
+	.content .or-ep-hint {
+		margin: 9px 2px 0;
+		font-size: 12.5px;
+		line-height: 1.45;
+		color: var(--text-3);
+	}
+
+	/* copy button on code blocks */
+	.content .or-has-copy { position: relative; }
+	.content .or-has-copy > .or-code-copy {
+		position: absolute;
+		top: 7px;
+		right: 8px;
+		z-index: 1;
+	}
+
+	/* values the panel rewrote: a brief tint shows what changed */
+	.content .or-ep-v.is-changed { animation: or-ep-flash 1.1s ease-out; border-radius: 3px; }
+	@keyframes or-ep-flash {
+		0%, 25% { background: rgba(138, 148, 255, 0.38); box-shadow: 0 0 0 2px rgba(138, 148, 255, 0.38); }
+		100% { background: transparent; box-shadow: 0 0 0 2px transparent; }
+	}
+	.content :not(pre) > code .or-ep-v.is-changed { animation-name: or-ep-flash-inline; }
+	@keyframes or-ep-flash-inline {
+		0%, 25% { background: var(--accent-ring); }
+		100% { background: transparent; }
+	}
+
+	@media (max-width: 520px) {
+		.content .or-ep-head { flex-wrap: wrap; }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.or-ep-panel.is-ready .or-ep-thumb { transition: none; }
+	}
+</style>
