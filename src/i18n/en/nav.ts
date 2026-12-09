@@ -396,6 +396,7 @@ const nav: NavItem = {
       children: [
         { text: { en: 'Overview', fr: 'Aperçu', es: 'Descripción general', ru: 'Обзор', zh: '概览', 'ar-ae': 'نظرة عامة', ja: '概要', pt: 'Visão geral', de: 'Überblick', ko: '개요', it: 'Panoramica' }, slug: 'api', children: [] },
         { text: 'Assist', slug: 'api/assist', children: [] },
+        { text: 'Audit Trail', slug: 'api/audit-trail', children: [] },
         { text: { en: 'Events', fr: 'Événements', es: 'Eventos', ru: 'События', zh: '事件', 'ar-ae': 'الأحداث', ja: 'イベント', pt: 'Eventos', de: 'Ereignisse', ko: '이벤트', it: 'Eventi' }, slug: 'api/events', children: [] },
         { text: { en: 'Jobs', fr: 'Tâches', es: 'Trabajos', ru: 'Задания', zh: '任务', 'ar-ae': 'المهام', ja: 'ジョブ', pt: 'Jobs', de: 'Jobs', ko: '작업', it: 'Job' }, slug: 'api/jobs', children: [] },
         { text: { en: 'Projects', fr: 'Projets', es: 'Proyectos', ru: 'Проекты', zh: '项目', 'ar-ae': 'المشاريع', ja: 'プロジェクト', pt: 'Projetos', de: 'Projekte', ko: '프로젝트', it: 'Progetti' }, slug: 'api/projects', children: [] },

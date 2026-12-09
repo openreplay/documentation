@@ -1,0 +1,182 @@
+---
+title: "Audit Trail"
+metaTitle: "Audit Trail"
+metaDescription: "How to retrieve the audit trail of the actions your team members take in OpenReplay."
+---
+import Aside from '~/components/Aside.astro'
+
+<Aside type="note">
+Only available for Enterprise Edition (EE).
+</Aside>
+
+The audit trail records the actions your team members take in OpenReplay, such as opening a session replay, changing project settings, inviting a member or editing a role. Each entry says who did it, when, which endpoint was called and what status it returned. Calls made with the organization API key, including calls to this API, are recorded too, without a team member. They appear in the organization's audit trail, and calls to a project's endpoints (those with the project key in the URL) also appear in that project's audit trail.
+
+Both endpoints below return entries newest first by default, can be narrowed to one team member with `userId`, and are paginated.
+
+## Retrieve the organization's audit trail
+
+Returns every entry of the organization that owns the API key: actions in all projects, plus organization-level actions that belong to no project (members, roles, webhooks, API key rotation, account settings).
+
+### Method
+
+`GET`
+
+### URL
+
+`/public/trails`
+
+### Parameters
+
+| Name       | Type       | Description                                                                                          |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| userId     | integer    | Only entries by this team member (optional, URL query param). This is the OpenReplay user ID returned in each entry, not a `tracker.setUserID` value |
+| startDate  | epoch (ms) | Start of the time window (optional, default: 7 days ago)                                             |
+| endDate    | epoch (ms) | End of the time window (optional, default: 1 day from now). Must not be before `startDate`           |
+| limit      | integer    | Page size, 1-10000 (optional, default: 200)                                                          |
+| page       | integer    | Page number, starts at 1 (optional, default: 1)                                                      |
+| order      | string     | `asc` or `desc` by `createdAt` (optional, default: `desc`)                                         |
+
+### Request Headers
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### Status Codes
+
+`200`: Response sent as JSON in body  
+`400`: Invalid query parameter (non-numeric or negative value, `userId` of 0, `limit` or `page` out of range, `startDate` after `endDate`, unknown `order`)  
+`401`: Missing or invalid API key
+
+### Example Request
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/trails?userId=42&startDate=1733011200000&endDate=1733616000000&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### Example Response
+
+`total` is the number of entries that match across all pages.
+
+```json
+{
+  "data": {
+    "total": 2,
+    "trails": [
+      {
+        "createdAt": 1733500812345,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "delete_member",
+        "method": "DELETE",
+        "pathFormat": "/client/members/{memberId}",
+        "endpoint": "/client/members/17",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      },
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## Retrieve a project's audit trail
+
+Returns only the entries of one project. Organization-level actions are not included; use [the organization's audit trail](#retrieve-the-organizations-audit-trail) for those.
+
+<Aside type="caution">
+Entries are linked to their project starting with v2.0.0. Entries recorded before the upgrade are only returned by the organization's audit trail.
+</Aside>
+
+### Method
+
+`GET`
+
+### URL
+
+`/public/:projectKey/trails`
+
+### Parameters
+
+| Name       | Type       | Description                                                                                          |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| projectKey | string     | The project key (required)                                                                           |
+| userId     | integer    | Only entries by this team member (optional, URL query param). This is the OpenReplay user ID returned in each entry, not a `tracker.setUserID` value |
+| startDate  | epoch (ms) | Start of the time window (optional, default: 7 days ago)                                             |
+| endDate    | epoch (ms) | End of the time window (optional, default: 1 day from now). Must not be before `startDate`           |
+| limit      | integer    | Page size, 1-10000 (optional, default: 200)                                                          |
+| page       | integer    | Page number, starts at 1 (optional, default: 1)                                                      |
+| order      | string     | `asc` or `desc` by `createdAt` (optional, default: `desc`)                                         |
+
+### Request Headers
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### Status Codes
+
+`200`: Response sent as JSON in body  
+`400`: Invalid query parameter (non-numeric or negative value, `userId` of 0, `limit` or `page` out of range, `startDate` after `endDate`, unknown `order`)  
+`401`: Missing or invalid API key, or the project key does not belong to your organization
+
+### Example Request
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/3sWXSsqHgSKnE87YkNJK/trails?userId=42&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### Example Response
+
+```json
+{
+  "data": {
+    "total": 1,
+    "trails": [
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## Response Fields
+
+| Name       | Type       | Description                                                                          |
+|------------|------------|--------------------------------------------------------------------------------------|
+| createdAt  | epoch (ms) | When the action happened                                                             |
+| userId     | integer    | The team member who performed the action, `null` for calls made with the API key      |
+| email      | string     | The team member's email, `null` for calls made with the API key                       |
+| username   | string     | The team member's name, `null` for calls made with the API key                        |
+| action     | string     | The action name, e.g. `get_session_replay`, `edit_gdpr`, `delete_member`             |
+| method     | string     | HTTP method of the call                                                              |
+| pathFormat | string     | Route template that was called                                                       |
+| endpoint   | string     | Actual path that was called                                                          |
+| parameters | object     | Query string parameters of the call. Sensitive values are replaced with `"HIDDEN"`   |
+| payload    | object     | Request body of the call, `null` if there was none. Sensitive values are replaced with `"HIDDEN"` |
+| status     | integer    | HTTP status code the call returned                                                   |
