@@ -1,0 +1,58 @@
+---
+title: "Logs de Logstash"
+metaTitle: "Enviar logs de Logstash a OpenReplay"
+metaDescription: "Logstash envía lotes al endpoint JSON de OpenReplay con el plugin de salida HTTP."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="logstash" />
+
+<LogEndpoint />
+
+## Requisitos previos
+
+- Un proyecto de OpenReplay y una clave de ingesta. En OpenReplay, abre **Preferences → OpenTelemetry** y crea una clave; se muestra una sola vez.
+
+## Configuración
+
+<Steps>
+
+### Añadir la salida
+
+```ruby title="logstash.conf"
+filter {
+  mutate {
+    add_field => { "[resources][service.name]" => "myapp" }
+  }
+}
+
+output {
+  http {
+    url => "https://api.openreplay.com/ingest/v1/otlp/logs/json"
+    http_method => "post"
+    format => "json_batch"
+    headers => { "Authorization" => "Bearer <YOUR_INGEST_KEY>" }
+  }
+}
+```
+
+### Reiniciar Logstash
+
+```bash
+sudo systemctl restart logstash
+```
+
+</Steps>
+
+## Verificar
+
+<LogVerify />
+
+## Solución de problemas
+
+<LogTroubleshooting />

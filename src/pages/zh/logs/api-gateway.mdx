@@ -1,0 +1,96 @@
+---
+title: "API Gateway 日志"
+metaTitle: "将 API Gateway 日志发送到 OpenReplay"
+metaDescription: "API Gateway 将日志写入 CloudWatch Logs。OpenTelemetry Collector 轮询这些日志组，并将新事件转发到 OpenReplay。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="api-gateway" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+- 已在阶段设置中启用 CloudWatch 日志记录。
+- 供采集器使用的 AWS 凭证（实例角色、环境变量或 `~/.aws/credentials`），并具有 `logs:DescribeLogGroups` 和 `logs:FilterLogEvents` 权限。
+
+## 设置
+
+<Steps>
+
+### 安装 OpenTelemetry Collector
+
+从[官方安装包](https://opentelemetry.io/docs/collector/installation/)（deb、rpm、MSI、Docker 或二进制文件）安装 **contrib** 发行版 `otelcol-contrib`。它包含这些指南中用到的所有接收器。
+
+### 配置采集器
+
+```yaml title="config.yaml"
+receivers:
+  awscloudwatch:
+    region: us-east-1
+    logs:
+      poll_interval: 1m
+      groups:
+        autodiscover:
+          limit: 100
+          prefix: API-Gateway-Execution-Logs
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: api-gateway
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [awscloudwatch]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+如果只想读取特定的日志组，请将 `autodiscover` 替换为 `named` 并列出日志组名称。
+
+### 启动采集器
+
+将配置保存为 `/etc/otelcol-contrib/config.yaml` 并重启服务：
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**延迟**：采集器每分钟轮询一次，因此新事件会在一到两分钟内出现在 OpenReplay 中。
+
+</Aside>
+
+## 验证
+
+<LogVerify delayed />
+
+## 故障排查
+
+<LogTroubleshooting />

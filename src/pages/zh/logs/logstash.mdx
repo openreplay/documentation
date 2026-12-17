@@ -1,0 +1,58 @@
+---
+title: "Logstash 日志"
+metaTitle: "将 Logstash 日志发送到 OpenReplay"
+metaDescription: "Logstash 通过 HTTP 输出插件将批次发送到 OpenReplay JSON 端点。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="logstash" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+
+## 设置
+
+<Steps>
+
+### 添加输出
+
+```ruby title="logstash.conf"
+filter {
+  mutate {
+    add_field => { "[resources][service.name]" => "myapp" }
+  }
+}
+
+output {
+  http {
+    url => "https://api.openreplay.com/ingest/v1/otlp/logs/json"
+    http_method => "post"
+    format => "json_batch"
+    headers => { "Authorization" => "Bearer <YOUR_INGEST_KEY>" }
+  }
+}
+```
+
+### 重启 Logstash
+
+```bash
+sudo systemctl restart logstash
+```
+
+</Steps>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

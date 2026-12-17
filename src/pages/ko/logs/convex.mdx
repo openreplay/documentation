@@ -1,0 +1,69 @@
+---
+title: "Convex 로그"
+metaTitle: "OpenReplay로 Convex 로그 전송하기"
+metaDescription: "Convex 로그 스트림은 서명된 웹훅을 POST합니다. 작은 브리지가 이를 검증하고 콘솔 로그를 OpenReplay JSON 엔드포인트로 전달합니다."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="convex" />
+
+<LogEndpoint />
+
+## 사전 요구 사항
+
+- OpenReplay 프로젝트와 수집 키. OpenReplay에서 **Preferences → OpenTelemetry**를 열고 키를 생성하세요. 키는 한 번만 표시됩니다.
+- Convex Pro 플랜과 Node.js 서비스를 실행할 환경.
+
+## 설정
+
+<Steps>
+
+### 브리지 실행
+
+```javascript title="bridge.js"
+const express = require('express');
+const app = express();
+const URL = 'https://api.openreplay.com/ingest/v1/otlp/logs/json';
+const KEY = process.env.OPENREPLAY_INGEST_KEY;
+
+app.post('/convex', express.json({ limit: '5mb' }), async (req, res) => {
+  // verify the x-webhook-signature header with your Convex secret here
+  const events = Array.isArray(req.body) ? req.body : [req.body];
+  const logs = events.filter(e => e.topic === 'console').map(e => ({
+    timestamp: e.timestamp,
+    severity_text: e.log_level,
+    message: e.message,
+    attributes: { 'convex.function': e.function && e.function.path },
+    resources: { 'service.name': 'convex' },
+  }));
+  if (logs.length) {
+    await fetch(URL, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(logs),
+    });
+  }
+  res.sendStatus(200);
+});
+
+app.listen(8080);
+```
+
+### 로그 스트림 추가
+
+Convex 대시보드에서 **Deployment Settings → Integrations**를 열고 `https://<your-bridge-host>/convex`를 가리키는 **Webhook** 로그 스트림을 추가한 다음, 서명 검증에 사용할 시크릿을 복사합니다.
+
+</Steps>
+
+## 확인
+
+<LogVerify />
+
+## 문제 해결
+
+<LogTroubleshooting />

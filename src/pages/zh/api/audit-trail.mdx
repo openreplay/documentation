@@ -1,0 +1,182 @@
+---
+title: "审计跟踪"
+metaTitle: "审计跟踪"
+metaDescription: "如何检索团队成员在 OpenReplay 中所执行操作的审计跟踪。"
+---
+import Aside from '~/components/Aside.astro'
+
+<Aside type="note">
+仅在企业版 (EE) 中可用。
+</Aside>
+
+审计跟踪会记录团队成员在 OpenReplay 中执行的操作，例如打开会话回放、更改项目设置、邀请成员或编辑角色。每个条目都会说明操作者、操作时间、调用的端点以及返回的状态。使用组织 API 密钥发出的调用（包括对本 API 的调用）也会被记录，但不关联团队成员。这些调用会出现在组织的审计跟踪中；对项目端点（即 URL 中包含项目密钥的端点）的调用还会出现在该项目的审计跟踪中。
+
+下面的两个端点默认按从新到旧的顺序返回条目，可通过 `userId` 限定为某一位团队成员，并且支持分页。
+
+## 检索组织的审计跟踪
+
+返回 API 密钥所属组织的所有条目：所有项目中的操作，以及不属于任何项目的组织级操作（成员、角色、webhook、API 密钥轮换、账户设置）。
+
+### 方法
+
+`GET`
+
+### URL
+
+`/public/trails`
+
+### 参数
+
+| Name | Type | Description |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| userId | integer | 仅返回该团队成员的条目（可选，URL 查询参数）。这是每个条目中返回的 OpenReplay 用户 ID，而不是 `tracker.setUserID` 的值 |
+| startDate | epoch (ms) | 时间窗口的起点（可选，默认值：7 天前） |
+| endDate | epoch (ms) | 时间窗口的终点（可选，默认值：1 天后）。不得早于 `startDate` |
+| limit | integer | 每页大小，1-10000（可选，默认值：200） |
+| page | integer | 页码，从 1 开始（可选，默认值：1） |
+| order | string | 按 `createdAt` 以 `asc` 或 `desc` 排序（可选，默认值：`desc`） |
+
+### 请求头
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### 状态码
+
+`200`：响应以 JSON 形式在响应体中返回  
+`400`：查询参数无效（非数字或负值、`userId` 为 0、`limit` 或 `page` 超出范围、`startDate` 晚于 `endDate`、未知的 `order`）  
+`401`：API 密钥缺失或无效
+
+### 请求示例
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/trails?userId=42&startDate=1733011200000&endDate=1733616000000&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### 响应示例
+
+`total` 是所有页中匹配条目的总数。
+
+```json
+{
+  "data": {
+    "total": 2,
+    "trails": [
+      {
+        "createdAt": 1733500812345,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "delete_member",
+        "method": "DELETE",
+        "pathFormat": "/client/members/{memberId}",
+        "endpoint": "/client/members/17",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      },
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## 检索项目的审计跟踪
+
+仅返回某一个项目的条目。不包含组织级操作；如需这些操作，请使用[组织的审计跟踪](#retrieve-the-organizations-audit-trail)。
+
+<Aside type="caution">
+从 v2.0.0 起，条目会关联到其所属项目。升级之前记录的条目只能通过组织的审计跟踪返回。
+</Aside>
+
+### 方法
+
+`GET`
+
+### URL
+
+`/public/:projectKey/trails`
+
+### 参数
+
+| Name | Type | Description |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| projectKey | string | 项目密钥（必填） |
+| userId | integer | 仅返回该团队成员的条目（可选，URL 查询参数）。这是每个条目中返回的 OpenReplay 用户 ID，而不是 `tracker.setUserID` 的值 |
+| startDate | epoch (ms) | 时间窗口的起点（可选，默认值：7 天前） |
+| endDate | epoch (ms) | 时间窗口的终点（可选，默认值：1 天后）。不得早于 `startDate` |
+| limit | integer | 每页大小，1-10000（可选，默认值：200） |
+| page | integer | 页码，从 1 开始（可选，默认值：1） |
+| order | string | 按 `createdAt` 以 `asc` 或 `desc` 排序（可选，默认值：`desc`） |
+
+### 请求头
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### 状态码
+
+`200`：响应以 JSON 形式在响应体中返回  
+`400`：查询参数无效（非数字或负值、`userId` 为 0、`limit` 或 `page` 超出范围、`startDate` 晚于 `endDate`、未知的 `order`）  
+`401`：API 密钥缺失或无效，或者项目密钥不属于你的组织
+
+### 请求示例
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/3sWXSsqHgSKnE87YkNJK/trails?userId=42&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### 响应示例
+
+```json
+{
+  "data": {
+    "total": 1,
+    "trails": [
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## 响应字段
+
+| Name | Type | Description |
+|------------|------------|--------------------------------------------------------------------------------------|
+| createdAt | epoch (ms) | 操作发生的时间 |
+| userId | integer | 执行该操作的团队成员；使用 API 密钥发出的调用为 `null` |
+| email | string | 团队成员的电子邮箱；使用 API 密钥发出的调用为 `null` |
+| username | string | 团队成员的姓名；使用 API 密钥发出的调用为 `null` |
+| action | string | 操作名称，例如 `get_session_replay`、`edit_gdpr`、`delete_member` |
+| method | string | 调用的 HTTP 方法 |
+| pathFormat | string | 被调用的路由模板 |
+| endpoint | string | 实际被调用的路径 |
+| parameters | object | 调用的查询字符串参数。敏感值会被替换为 `"HIDDEN"` |
+| payload | object | 调用的请求体，没有时为 `null`。敏感值会被替换为 `"HIDDEN"` |
+| status | integer | 调用返回的 HTTP 状态码 |

@@ -1,0 +1,63 @@
+---
+title: "Logs do Vector"
+metaTitle: "Envie logs do Vector para o OpenReplay"
+metaDescription: "O Vector envia eventos para o endpoint JSON do OpenReplay com o seu sink HTTP."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="vector" />
+
+<LogEndpoint />
+
+## Pré-requisitos
+
+- Um projeto do OpenReplay e uma chave de ingestão. No OpenReplay, abra **Preferences → OpenTelemetry** e crie uma chave; ela é exibida uma única vez.
+
+## Configuração
+
+<Steps>
+
+### Adicionar o sink
+
+```yaml title="vector.yaml"
+transforms:
+  openreplay_fields:
+    type: remap
+    inputs: [my_source]
+    source: |
+      .resources = {"service.name": "myapp"}
+
+sinks:
+  openreplay:
+    type: http
+    inputs: [openreplay_fields]
+    uri: https://api.openreplay.com/ingest/v1/otlp/logs/json
+    method: post
+    compression: gzip
+    encoding:
+      codec: json
+    request:
+      headers:
+        Authorization: "Bearer <YOUR_INGEST_KEY>"
+```
+
+### Reiniciar o Vector
+
+```bash
+sudo systemctl restart vector
+```
+
+</Steps>
+
+## Verificação
+
+<LogVerify />
+
+## Solução de problemas
+
+<LogTroubleshooting />

@@ -1,0 +1,87 @@
+---
+title: "EKS logs"
+metaTitle: "Send EKS logs to OpenReplay"
+metaDescription: "EKS works like any Kubernetes cluster. Deploy the OpenTelemetry Collector as a DaemonSet with the official Helm chart. It tails every pod log on each node and adds Kubernetes metadata."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="eks" />
+
+<LogEndpoint />
+
+## Prerequisites
+
+- An OpenReplay project and an ingest key. In OpenReplay, open **Preferences → OpenTelemetry** and create a key; it is shown once.
+- `kubectl` and `helm` access to the cluster.
+
+## Setup
+
+<Steps>
+
+### Store the key in a secret
+
+```bash
+kubectl create namespace otel
+kubectl -n otel create secret generic openreplay-ingest --from-literal=key=<YOUR_INGEST_KEY>
+```
+
+### Create the chart values
+
+```yaml title="values.yaml"
+mode: daemonset
+image:
+  repository: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-k8s
+command:
+  name: otelcol-k8s
+presets:
+  logsCollection:
+    enabled: true
+  kubernetesAttributes:
+    enabled: true
+extraEnvs:
+  - name: OPENREPLAY_INGEST_KEY
+    valueFrom:
+      secretKeyRef:
+        name: openreplay-ingest
+        key: key
+config:
+  exporters:
+    otlphttp/openreplay:
+      logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+      headers:
+        Authorization: "Bearer ${env:OPENREPLAY_INGEST_KEY}"
+      compression: gzip
+  service:
+    pipelines:
+      logs:
+        exporters: [otlphttp/openreplay]
+```
+
+### Install the chart
+
+```bash
+helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
+helm upgrade --install otel-logs open-telemetry/opentelemetry-collector -n otel -f values.yaml
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Service name.** Pods get `service.name` from the `app.kubernetes.io/name` label or the workload name, so set those labels to the names you want to search by.
+
+</Aside>
+
+## Verify
+
+<LogVerify />
+
+## Troubleshooting
+
+<LogTroubleshooting />

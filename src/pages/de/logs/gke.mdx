@@ -1,0 +1,87 @@
+---
+title: "Logs aus GKE"
+metaTitle: "Logs aus GKE an OpenReplay senden"
+metaDescription: "GKE funktioniert wie jeder Kubernetes-Cluster. Stellen Sie den OpenTelemetry Collector mit dem offiziellen Helm-Chart als DaemonSet bereit. Er liest auf jedem Node alle Pod-Logs fortlaufend aus und ergänzt Kubernetes-Metadaten."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="gke" />
+
+<LogEndpoint />
+
+## Voraussetzungen
+
+- Ein OpenReplay-Projekt und ein Ingest-Schlüssel. Öffnen Sie in OpenReplay **Preferences → OpenTelemetry** und erstellen Sie einen Schlüssel; er wird nur einmal angezeigt.
+- Zugriff auf den Cluster mit `kubectl` und `helm`.
+
+## Einrichtung
+
+<Steps>
+
+### Schlüssel in einem Secret speichern
+
+```bash
+kubectl create namespace otel
+kubectl -n otel create secret generic openreplay-ingest --from-literal=key=<YOUR_INGEST_KEY>
+```
+
+### Chart-Values erstellen
+
+```yaml title="values.yaml"
+mode: daemonset
+image:
+  repository: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-k8s
+command:
+  name: otelcol-k8s
+presets:
+  logsCollection:
+    enabled: true
+  kubernetesAttributes:
+    enabled: true
+extraEnvs:
+  - name: OPENREPLAY_INGEST_KEY
+    valueFrom:
+      secretKeyRef:
+        name: openreplay-ingest
+        key: key
+config:
+  exporters:
+    otlphttp/openreplay:
+      logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+      headers:
+        Authorization: "Bearer ${env:OPENREPLAY_INGEST_KEY}"
+      compression: gzip
+  service:
+    pipelines:
+      logs:
+        exporters: [otlphttp/openreplay]
+```
+
+### Chart installieren
+
+```bash
+helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
+helm upgrade --install otel-logs open-telemetry/opentelemetry-collector -n otel -f values.yaml
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Dienstname.** Pods erhalten `service.name` aus dem Label `app.kubernetes.io/name` oder dem Namen des Workloads. Setzen Sie diese Labels daher auf die Namen, nach denen Sie suchen möchten.
+
+</Aside>
+
+## Überprüfen
+
+<LogVerify />
+
+## Fehlerbehebung
+
+<LogTroubleshooting />

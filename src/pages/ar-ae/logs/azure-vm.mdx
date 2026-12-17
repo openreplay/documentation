@@ -1,0 +1,91 @@
+---
+title: "سجلات Virtual Machines"
+metaTitle: "إرسال سجلات Virtual Machines إلى OpenReplay"
+metaDescription: "شغّل OpenTelemetry Collector على الجهاز الافتراضي وتتبّع سجلات تطبيقك ونظامك."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="azure-vm" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+- صلاحية قراءة ملفات السجلات لمستخدم المجمِّع. في معظم أنظمة Linux، أضف `otelcol-contrib` إلى المجموعة `adm`.
+
+## الإعداد
+
+<Steps>
+
+### تثبيت OpenTelemetry Collector
+
+ثبّت توزيعة **contrib**، أي `otelcol-contrib`، من [الحزم الرسمية](https://opentelemetry.io/docs/collector/installation/) (deb أو rpm أو MSI أو Docker أو ملف ثنائي). تتضمن كل المستقبِلات المستخدمة في هذه الأدلة.
+
+### تكوين المجمِّع
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/log/myapp/*.log
+      - /var/log/syslog
+    start_at: end
+    include_file_name: true
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: azure-vm
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### تشغيل المجمِّع
+
+احفظ التكوين باسم `/etc/otelcol-contrib/config.yaml` وأعد تشغيل الخدمة:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**مستوى الخطورة.** يقرأ OpenReplay المستوى من حقول مثل `level` أو `severity`، أو من كلمات مفتاحية مثل `ERROR` و `WARN` في السطر نفسه.
+
+</Aside>
+
+## التحقق
+
+<LogVerify />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />

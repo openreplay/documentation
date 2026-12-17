@@ -1,0 +1,67 @@
+---
+title: "Logs de Go (slog)"
+metaTitle: "Enviar logs de Go (slog) a OpenReplay"
+metaDescription: "El SDK de Go de OpenTelemetry con el puente de slog convierte los registros de log/slog en logs de OpenTelemetry y los envía mediante OTLP/HTTP."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="go-slog" />
+
+<LogEndpoint />
+
+## Requisitos previos
+
+- Un proyecto de OpenReplay y una clave de ingesta. En OpenReplay, abre **Preferences → OpenTelemetry** y crea una clave; se muestra una sola vez.
+- Go 1.23 o posterior.
+
+## Configuración
+
+<Steps>
+
+### Añadir los módulos
+
+```bash
+go get go.opentelemetry.io/otel/sdk/log \
+  go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp \
+  go.opentelemetry.io/contrib/bridges/otelslog
+```
+
+### Crear el proveedor de loggers
+
+```go title="main.go"
+exporter, err := otlploghttp.New(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+provider := sdklog.NewLoggerProvider(
+	sdklog.WithProcessor(sdklog.NewBatchProcessor(exporter)),
+)
+defer provider.Shutdown(ctx)
+
+logger := otelslog.NewLogger("my-go-app", otelslog.WithLoggerProvider(provider))
+logger.Info("order created", "order.id", orderID)
+```
+
+### Definir el endpoint y la clave
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-go-app
+```
+
+</Steps>
+
+## Verificar
+
+<LogVerify />
+
+## Solución de problemas
+
+<LogTroubleshooting />

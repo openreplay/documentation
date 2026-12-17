@@ -1,0 +1,72 @@
+---
+title: "Logs de Fluentd"
+metaTitle: "Enviar logs de Fluentd a OpenReplay"
+metaDescription: "Fluentd reenvía los registros al endpoint JSON de OpenReplay con su salida HTTP integrada."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="fluentd" />
+
+<LogEndpoint />
+
+## Requisitos previos
+
+- Un proyecto de OpenReplay y una clave de ingesta. En OpenReplay, abre **Preferences → OpenTelemetry** y crea una clave; se muestra una sola vez.
+
+## Configuración
+
+<Steps>
+
+### Añadir la salida
+
+```xml title="fluent.conf"
+<filter **>
+  @type record_transformer
+  enable_ruby true
+  <record>
+    resources ${{"service.name" => "myapp"}}
+  </record>
+</filter>
+
+<match **>
+  @type http
+  endpoint https://api.openreplay.com/ingest/v1/otlp/logs/json
+  headers {"Authorization": "Bearer <YOUR_INGEST_KEY>"}
+  content_type application/json
+  json_array true
+  <format>
+    @type json
+  </format>
+  <buffer>
+    flush_interval 2s
+  </buffer>
+</match>
+```
+
+### Recargar Fluentd
+
+```bash
+sudo systemctl reload fluentd
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Nombres de campo.** Los registros de Fluentd suelen llevar la línea en `message` o `log`. Los registros sin un campo `message` conservan el registro completo como atributos.
+
+</Aside>
+
+## Verificar
+
+<LogVerify />
+
+## Solución de problemas
+
+<LogTroubleshooting />

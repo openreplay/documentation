@@ -1,0 +1,69 @@
+---
+title: "Convex 日志"
+metaTitle: "将 Convex 日志发送到 OpenReplay"
+metaDescription: "Convex 日志流会以 POST 方式发送带签名的 webhook。一个小型桥接服务对其进行验证，并将控制台日志转发到 OpenReplay JSON 端点。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="convex" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+- Convex Pro 套餐，以及一个可以运行 Node.js 服务的地方。
+
+## 设置
+
+<Steps>
+
+### 运行桥接服务
+
+```javascript title="bridge.js"
+const express = require('express');
+const app = express();
+const URL = 'https://api.openreplay.com/ingest/v1/otlp/logs/json';
+const KEY = process.env.OPENREPLAY_INGEST_KEY;
+
+app.post('/convex', express.json({ limit: '5mb' }), async (req, res) => {
+  // verify the x-webhook-signature header with your Convex secret here
+  const events = Array.isArray(req.body) ? req.body : [req.body];
+  const logs = events.filter(e => e.topic === 'console').map(e => ({
+    timestamp: e.timestamp,
+    severity_text: e.log_level,
+    message: e.message,
+    attributes: { 'convex.function': e.function && e.function.path },
+    resources: { 'service.name': 'convex' },
+  }));
+  if (logs.length) {
+    await fetch(URL, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(logs),
+    });
+  }
+  res.sendStatus(200);
+});
+
+app.listen(8080);
+```
+
+### 添加日志流
+
+在 Convex 仪表板中，打开 **Deployment Settings → Integrations**，添加一个指向 `https://<your-bridge-host>/convex` 的 **Webhook** 日志流，并复制其 secret 用于签名校验。
+
+</Steps>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

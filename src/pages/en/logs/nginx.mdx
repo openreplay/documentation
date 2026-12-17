@@ -1,0 +1,91 @@
+---
+title: "NGINX logs"
+metaTitle: "Send NGINX logs to OpenReplay"
+metaDescription: "Read NGINX log files with the OpenTelemetry Collector running on the same host."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="nginx" />
+
+<LogEndpoint />
+
+## Prerequisites
+
+- An OpenReplay project and an ingest key. In OpenReplay, open **Preferences → OpenTelemetry** and create a key; it is shown once.
+- Read access to the log files for the collector user. On most Linux systems, add `otelcol-contrib` to the `adm` group.
+
+## Setup
+
+<Steps>
+
+### Install the OpenTelemetry Collector
+
+Install the **contrib** distribution, `otelcol-contrib`, from the [official packages](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker or binary). It includes every receiver used in these guides.
+
+### Configure the collector
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/log/nginx/access.log
+      - /var/log/nginx/error.log
+    start_at: end
+    include_file_name: true
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: nginx
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Start the collector
+
+Save the configuration as `/etc/otelcol-contrib/config.yaml` and restart the service:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Severity.** OpenReplay reads the level from fields such as `level` or `severity`, or from keywords like `ERROR` and `WARN` in the line itself.
+
+</Aside>
+
+## Verify
+
+<LogVerify />
+
+## Troubleshooting
+
+<LogTroubleshooting />

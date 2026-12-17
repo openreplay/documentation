@@ -70,7 +70,14 @@ export default defineConfig({
   markdown: {
     syntaxHighlight: 'shiki',
     shikiConfig: {
-      theme: 'slack-dark'
+      theme: 'slack-dark',
+      transformers: [{
+        // ```yaml title="config.yaml" → <pre data-title="config.yaml">; redesign.css shows it in the block header.
+        pre(node) {
+          const title = this.options.meta?.__raw?.match(/title=["']([^"']+)["']/)?.[1];
+          if (title) node.properties['data-title'] = title;
+        }
+      }]
     },
     remarkPlugins: [remarkCodeSnippets()]
   },

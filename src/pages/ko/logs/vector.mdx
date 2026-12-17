@@ -1,0 +1,63 @@
+---
+title: "Vector 로그"
+metaTitle: "OpenReplay로 Vector 로그 전송하기"
+metaDescription: "Vector는 HTTP 싱크를 사용하여 이벤트를 OpenReplay JSON 엔드포인트로 전송합니다."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="vector" />
+
+<LogEndpoint />
+
+## 사전 요구 사항
+
+- OpenReplay 프로젝트와 수집 키. OpenReplay에서 **Preferences → OpenTelemetry**를 열고 키를 생성하세요. 키는 한 번만 표시됩니다.
+
+## 설정
+
+<Steps>
+
+### 싱크 추가
+
+```yaml title="vector.yaml"
+transforms:
+  openreplay_fields:
+    type: remap
+    inputs: [my_source]
+    source: |
+      .resources = {"service.name": "myapp"}
+
+sinks:
+  openreplay:
+    type: http
+    inputs: [openreplay_fields]
+    uri: https://api.openreplay.com/ingest/v1/otlp/logs/json
+    method: post
+    compression: gzip
+    encoding:
+      codec: json
+    request:
+      headers:
+        Authorization: "Bearer <YOUR_INGEST_KEY>"
+```
+
+### Vector 다시 시작
+
+```bash
+sudo systemctl restart vector
+```
+
+</Steps>
+
+## 확인
+
+<LogVerify />
+
+## 문제 해결
+
+<LogTroubleshooting />

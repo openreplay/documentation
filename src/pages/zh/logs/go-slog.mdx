@@ -1,0 +1,67 @@
+---
+title: "Go (slog) 日志"
+metaTitle: "将 Go (slog) 日志发送到 OpenReplay"
+metaDescription: "OpenTelemetry Go SDK 搭配 slog 桥接器，将 log/slog 记录转换为 OpenTelemetry 日志，并通过 OTLP/HTTP 发送。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="go-slog" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+- Go 1.23 或更高版本。
+
+## 设置
+
+<Steps>
+
+### 添加模块
+
+```bash
+go get go.opentelemetry.io/otel/sdk/log \
+  go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp \
+  go.opentelemetry.io/contrib/bridges/otelslog
+```
+
+### 创建日志记录器提供者
+
+```go title="main.go"
+exporter, err := otlploghttp.New(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+provider := sdklog.NewLoggerProvider(
+	sdklog.WithProcessor(sdklog.NewBatchProcessor(exporter)),
+)
+defer provider.Shutdown(ctx)
+
+logger := otelslog.NewLogger("my-go-app", otelslog.WithLoggerProvider(provider))
+logger.Info("order created", "order.id", orderID)
+```
+
+### 设置端点和密钥
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-go-app
+```
+
+</Steps>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

@@ -1,0 +1,63 @@
+---
+title: "Vector 日志"
+metaTitle: "将 Vector 日志发送到 OpenReplay"
+metaDescription: "Vector 通过其 HTTP sink 将事件发送到 OpenReplay JSON 端点。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="vector" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+
+## 设置
+
+<Steps>
+
+### 添加 sink
+
+```yaml title="vector.yaml"
+transforms:
+  openreplay_fields:
+    type: remap
+    inputs: [my_source]
+    source: |
+      .resources = {"service.name": "myapp"}
+
+sinks:
+  openreplay:
+    type: http
+    inputs: [openreplay_fields]
+    uri: https://api.openreplay.com/ingest/v1/otlp/logs/json
+    method: post
+    compression: gzip
+    encoding:
+      codec: json
+    request:
+      headers:
+        Authorization: "Bearer <YOUR_INGEST_KEY>"
+```
+
+### 重启 Vector
+
+```bash
+sudo systemctl restart vector
+```
+
+</Steps>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

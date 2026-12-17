@@ -1,0 +1,95 @@
+---
+title: "Lambda 로그"
+metaTitle: "OpenReplay로 Lambda 로그 전송하기"
+metaDescription: "Lambda는 로그를 CloudWatch Logs에 기록합니다. OpenTelemetry Collector가 해당 로그 그룹을 폴링하여 새 이벤트를 OpenReplay로 전달합니다."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="aws-lambda" />
+
+<LogEndpoint />
+
+## 사전 요구 사항
+
+- OpenReplay 프로젝트와 수집 키. OpenReplay에서 **Preferences → OpenTelemetry**를 열고 키를 생성하세요. 키는 한 번만 표시됩니다.
+- `logs:DescribeLogGroups` 및 `logs:FilterLogEvents` 권한이 있는 컬렉터용 AWS 자격 증명(인스턴스 역할, 환경 변수 또는 `~/.aws/credentials`).
+
+## 설정
+
+<Steps>
+
+### OpenTelemetry Collector 설치
+
+**contrib** 배포판인 `otelcol-contrib`를 [공식 패키지](https://opentelemetry.io/docs/collector/installation/)(deb, rpm, MSI, Docker 또는 바이너리)로 설치합니다. 이 가이드들에서 사용하는 모든 리시버가 포함되어 있습니다.
+
+### 컬렉터 구성
+
+```yaml title="config.yaml"
+receivers:
+  awscloudwatch:
+    region: us-east-1
+    logs:
+      poll_interval: 1m
+      groups:
+        autodiscover:
+          limit: 100
+          prefix: /aws/lambda/
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: lambda
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [awscloudwatch]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+대신 특정 그룹만 읽으려면 `autodiscover`를 `named`로 바꾸고 로그 그룹 이름을 나열하세요.
+
+### 컬렉터 시작
+
+구성을 `/etc/otelcol-contrib/config.yaml`로 저장하고 서비스를 다시 시작합니다:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**지연.** 컬렉터는 1분에 한 번 폴링하므로 새 이벤트는 1~2분 이내에 OpenReplay에 표시됩니다.
+
+</Aside>
+
+## 확인
+
+<LogVerify delayed />
+
+## 문제 해결
+
+<LogTroubleshooting />

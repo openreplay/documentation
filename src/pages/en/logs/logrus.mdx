@@ -1,0 +1,67 @@
+---
+title: "Logrus logs"
+metaTitle: "Send Logrus logs to OpenReplay"
+metaDescription: "The OpenTelemetry Go SDK with the logrus bridge turns Logrus records into OpenTelemetry logs and sends them over OTLP/HTTP."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="logrus" />
+
+<LogEndpoint />
+
+## Prerequisites
+
+- An OpenReplay project and an ingest key. In OpenReplay, open **Preferences → OpenTelemetry** and create a key; it is shown once.
+- Go 1.23 or newer.
+
+## Setup
+
+<Steps>
+
+### Add the modules
+
+```bash
+go get go.opentelemetry.io/otel/sdk/log \
+  go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp \
+  go.opentelemetry.io/contrib/bridges/otellogrus
+```
+
+### Create the logger provider
+
+```go title="main.go"
+exporter, err := otlploghttp.New(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+provider := sdklog.NewLoggerProvider(
+	sdklog.WithProcessor(sdklog.NewBatchProcessor(exporter)),
+)
+defer provider.Shutdown(ctx)
+
+logrus.AddHook(otellogrus.NewHook("my-go-app", otellogrus.WithLoggerProvider(provider)))
+logrus.WithField("order.id", orderID).Info("order created")
+```
+
+### Set the endpoint and key
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-go-app
+```
+
+</Steps>
+
+## Verify
+
+<LogVerify />
+
+## Troubleshooting
+
+<LogTroubleshooting />

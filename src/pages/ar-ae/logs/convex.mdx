@@ -1,0 +1,69 @@
+---
+title: "سجلات Convex"
+metaTitle: "إرسال سجلات Convex إلى OpenReplay"
+metaDescription: "ترسل تدفقات سجلات Convex webhooks موقَّعة. يتحقق منها جسر صغير ويعيد توجيه سجلات console إلى نقطة نهاية JSON الخاصة بـ OpenReplay."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="convex" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+- خطة Convex Pro ومكان لتشغيل خدمة Node.js.
+
+## الإعداد
+
+<Steps>
+
+### تشغيل الجسر
+
+```javascript title="bridge.js"
+const express = require('express');
+const app = express();
+const URL = 'https://api.openreplay.com/ingest/v1/otlp/logs/json';
+const KEY = process.env.OPENREPLAY_INGEST_KEY;
+
+app.post('/convex', express.json({ limit: '5mb' }), async (req, res) => {
+  // verify the x-webhook-signature header with your Convex secret here
+  const events = Array.isArray(req.body) ? req.body : [req.body];
+  const logs = events.filter(e => e.topic === 'console').map(e => ({
+    timestamp: e.timestamp,
+    severity_text: e.log_level,
+    message: e.message,
+    attributes: { 'convex.function': e.function && e.function.path },
+    resources: { 'service.name': 'convex' },
+  }));
+  if (logs.length) {
+    await fetch(URL, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(logs),
+    });
+  }
+  res.sendStatus(200);
+});
+
+app.listen(8080);
+```
+
+### إضافة تدفق السجلات
+
+في لوحة تحكم Convex، افتح **Deployment Settings → Integrations**، وأضف تدفق سجلات من النوع **Webhook** يشير إلى `https://<your-bridge-host>/convex`، وانسخ السرّ الخاص به للتحقق من التوقيع.
+
+</Steps>
+
+## التحقق
+
+<LogVerify />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />

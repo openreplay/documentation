@@ -1,0 +1,96 @@
+---
+title: "Логи VPC Flow Logs"
+metaTitle: "Отправка логов VPC Flow Logs в OpenReplay"
+metaDescription: "VPC Flow Logs записывает логи в CloudWatch Logs. OpenTelemetry Collector опрашивает эти группы логов и пересылает новые события в OpenReplay."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="aws-vpc" />
+
+<LogEndpoint />
+
+## Предварительные требования
+
+- Проект OpenReplay и ключ приёма. В OpenReplay откройте **Preferences → OpenTelemetry** и создайте ключ; он показывается один раз.
+- Лог потоков с назначением CloudWatch Logs и группой логов в `/aws/vpc/`.
+- Учётные данные AWS для коллектора (роль инстанса, переменные окружения или `~/.aws/credentials`) с разрешениями `logs:DescribeLogGroups` и `logs:FilterLogEvents`.
+
+## Настройка
+
+<Steps>
+
+### Установите OpenTelemetry Collector
+
+Установите дистрибутив **contrib**, `otelcol-contrib`, из [официальных пакетов](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker или бинарный файл). Он включает все ресиверы, используемые в этих руководствах.
+
+### Настройте коллектор
+
+```yaml title="config.yaml"
+receivers:
+  awscloudwatch:
+    region: us-east-1
+    logs:
+      poll_interval: 1m
+      groups:
+        autodiscover:
+          limit: 100
+          prefix: /aws/vpc/
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: vpc-flow-logs
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [awscloudwatch]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+Чтобы вместо этого читать определённые группы, замените `autodiscover` на `named` и перечислите имена групп логов.
+
+### Запустите коллектор
+
+Сохраните конфигурацию как `/etc/otelcol-contrib/config.yaml` и перезапустите службу:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Задержка.** Коллектор выполняет опрос раз в минуту, поэтому новые события появляются в OpenReplay в течение одной-двух минут.
+
+</Aside>
+
+## Проверка
+
+<LogVerify delayed />
+
+## Устранение неполадок
+
+<LogTroubleshooting />

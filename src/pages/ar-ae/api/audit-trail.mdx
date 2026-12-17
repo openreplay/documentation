@@ -1,0 +1,182 @@
+---
+title: "سجل التدقيق"
+metaTitle: "سجل التدقيق"
+metaDescription: "كيفية استرجاع سجل تدقيق الإجراءات التي ينفّذها أعضاء فريقك في OpenReplay."
+---
+import Aside from '~/components/Aside.astro'
+
+<Aside type="note">
+متاح فقط في الإصدار للمؤسسات (Enterprise Edition - EE).
+</Aside>
+
+يدوّن سجل التدقيق الإجراءات التي ينفّذها أعضاء فريقك في OpenReplay، مثل فتح إعادة تشغيل جلسة، أو تغيير إعدادات المشروع، أو دعوة عضو، أو تعديل دور. يوضّح كل إدخال مَن نفّذ الإجراء، ومتى، وأي نقطة نهاية استُدعيت، وما الحالة التي أرجعتها. تُدوَّن كذلك الاستدعاءات التي تتم بمفتاح API الخاص بالمؤسسة، بما فيها الاستدعاءات إلى هذه الواجهة، من دون عضو فريق. تظهر هذه الاستدعاءات في سجل تدقيق المؤسسة، كما تظهر الاستدعاءات إلى نقاط نهاية مشروع ما (تلك التي يتضمن عنوان URL فيها مفتاح المشروع) في سجل تدقيق ذلك المشروع أيضًا.
+
+تُرجع نقطتا النهاية أدناه الإدخالات مرتّبة من الأحدث إلى الأقدم افتراضيًا، ويمكن حصر نتائجهما في عضو فريق واحد باستخدام `userId`، وهما مقسّمتان إلى صفحات.
+
+## استرجاع سجل تدقيق المؤسسة
+
+يُرجع جميع إدخالات المؤسسة التي تملك مفتاح API: الإجراءات في جميع المشاريع، إضافةً إلى الإجراءات على مستوى المؤسسة التي لا تنتمي إلى أي مشروع (الأعضاء، الأدوار، webhooks، تدوير مفتاح API، إعدادات الحساب).
+
+### الطريقة
+
+`GET`
+
+### URL
+
+`/public/trails`
+
+### المعاملات
+
+| Name | Type | Description |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| userId | integer | إدخالات عضو الفريق هذا فقط (اختياري، معامل استعلام في الـ URL). هذا هو معرّف مستخدم OpenReplay الذي يُرجَع في كل إدخال، وليس قيمة `tracker.setUserID` |
+| startDate | epoch (ms) | بداية النافذة الزمنية (اختياري، الافتراضي: قبل 7 أيام) |
+| endDate | epoch (ms) | نهاية النافذة الزمنية (اختياري، الافتراضي: بعد يوم واحد من الآن). يجب ألا تسبق `startDate` |
+| limit | integer | حجم الصفحة، 1-10000 (اختياري، الافتراضي: 200) |
+| page | integer | رقم الصفحة، يبدأ من 1 (اختياري، الافتراضي: 1) |
+| order | string | `asc` أو `desc` حسب `createdAt` (اختياري، الافتراضي: `desc`) |
+
+### ترويسات الطلب
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### رموز الحالة
+
+`200`: تُرسَل الاستجابة بصيغة JSON في الجسم  
+`400`: معامل استعلام غير صالح (قيمة غير رقمية أو سالبة، `userId` يساوي 0، `limit` أو `page` خارج النطاق، `startDate` بعد `endDate`، `order` غير معروف)  
+`401`: مفتاح API مفقود أو غير صالح
+
+### مثال على الطلب
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/trails?userId=42&startDate=1733011200000&endDate=1733616000000&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### مثال على الاستجابة
+
+`total` هو عدد الإدخالات المطابقة في جميع الصفحات.
+
+```json
+{
+  "data": {
+    "total": 2,
+    "trails": [
+      {
+        "createdAt": 1733500812345,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "delete_member",
+        "method": "DELETE",
+        "pathFormat": "/client/members/{memberId}",
+        "endpoint": "/client/members/17",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      },
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## استرجاع سجل تدقيق مشروع
+
+يُرجع إدخالات مشروع واحد فقط. لا تُضمَّن الإجراءات على مستوى المؤسسة؛ استخدم [سجل تدقيق المؤسسة](#retrieve-the-organizations-audit-trail) للحصول عليها.
+
+<Aside type="caution">
+تُربَط الإدخالات بمشروعها ابتداءً من v2.0.0. أما الإدخالات المدوَّنة قبل الترقية فلا يُرجعها سوى سجل تدقيق المؤسسة.
+</Aside>
+
+### الطريقة
+
+`GET`
+
+### URL
+
+`/public/:projectKey/trails`
+
+### المعاملات
+
+| Name | Type | Description |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| projectKey | string | مفتاح المشروع (مطلوب) |
+| userId | integer | إدخالات عضو الفريق هذا فقط (اختياري، معامل استعلام في الـ URL). هذا هو معرّف مستخدم OpenReplay الذي يُرجَع في كل إدخال، وليس قيمة `tracker.setUserID` |
+| startDate | epoch (ms) | بداية النافذة الزمنية (اختياري، الافتراضي: قبل 7 أيام) |
+| endDate | epoch (ms) | نهاية النافذة الزمنية (اختياري، الافتراضي: بعد يوم واحد من الآن). يجب ألا تسبق `startDate` |
+| limit | integer | حجم الصفحة، 1-10000 (اختياري، الافتراضي: 200) |
+| page | integer | رقم الصفحة، يبدأ من 1 (اختياري، الافتراضي: 1) |
+| order | string | `asc` أو `desc` حسب `createdAt` (اختياري، الافتراضي: `desc`) |
+
+### ترويسات الطلب
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### رموز الحالة
+
+`200`: تُرسَل الاستجابة بصيغة JSON في الجسم  
+`400`: معامل استعلام غير صالح (قيمة غير رقمية أو سالبة، `userId` يساوي 0، `limit` أو `page` خارج النطاق، `startDate` بعد `endDate`، `order` غير معروف)  
+`401`: مفتاح API مفقود أو غير صالح، أو مفتاح المشروع لا ينتمي إلى مؤسستك
+
+### مثال على الطلب
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/3sWXSsqHgSKnE87YkNJK/trails?userId=42&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### مثال على الاستجابة
+
+```json
+{
+  "data": {
+    "total": 1,
+    "trails": [
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## حقول الاستجابة
+
+| Name | Type | Description |
+|------------|------------|--------------------------------------------------------------------------------------|
+| createdAt | epoch (ms) | وقت حدوث الإجراء |
+| userId | integer | عضو الفريق الذي نفّذ الإجراء، أو `null` للاستدعاءات التي تتم بمفتاح API |
+| email | string | البريد الإلكتروني لعضو الفريق، أو `null` للاستدعاءات التي تتم بمفتاح API |
+| username | string | اسم عضو الفريق، أو `null` للاستدعاءات التي تتم بمفتاح API |
+| action | string | اسم الإجراء، مثل `get_session_replay`، `edit_gdpr`، `delete_member` |
+| method | string | طريقة HTTP المستخدمة في الاستدعاء |
+| pathFormat | string | قالب المسار الذي استُدعي |
+| endpoint | string | المسار الفعلي الذي استُدعي |
+| parameters | object | معاملات سلسلة الاستعلام في الاستدعاء. يحلّ `"HIDDEN"` محلّ القيم الحساسة |
+| payload | object | جسم طلب الاستدعاء، أو `null` إن لم يوجد. يحلّ `"HIDDEN"` محلّ القيم الحساسة |
+| status | integer | رمز حالة HTTP الذي أرجعه الاستدعاء |

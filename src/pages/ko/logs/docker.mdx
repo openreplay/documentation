@@ -1,0 +1,89 @@
+---
+title: "Docker 로그"
+metaTitle: "OpenReplay로 Docker 로그 전송하기"
+metaDescription: "호스트마다 OpenTelemetry Collector 컨테이너를 하나씩 실행합니다. 컬렉터는 Docker가 각 컨테이너에 대해 기록하는 JSON 로그 파일을 읽습니다."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="docker" />
+
+<LogEndpoint />
+
+## 사전 요구 사항
+
+- OpenReplay 프로젝트와 수집 키. OpenReplay에서 **Preferences → OpenTelemetry**를 열고 키를 생성하세요. 키는 한 번만 표시됩니다.
+- 기본 `json-file` 로깅 드라이버.
+
+## 설정
+
+<Steps>
+
+### 구성 생성
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/lib/docker/containers/*/*-json.log
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: container
+        format: docker
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: docker
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### 컬렉터 시작
+
+```bash
+docker run -d --name otel-logs --restart unless-stopped --user 0 \
+  -v /var/lib/docker/containers:/var/lib/docker/containers:ro \
+  -v "$PWD/config.yaml":/etc/otelcol-contrib/config.yaml:ro \
+  otel/opentelemetry-collector-contrib
+```
+
+</Steps>
+
+<Aside type="tip" title="서비스 이름">
+
+컨테이너를 구분하려면 `transform` 프로세서로 컨테이너별 `service.name`을 설정하거나, SDK를 사용하여 애플리케이션에서 로그를 전송하세요.
+
+</Aside>
+
+## 확인
+
+<LogVerify />
+
+## 문제 해결
+
+<LogTroubleshooting />

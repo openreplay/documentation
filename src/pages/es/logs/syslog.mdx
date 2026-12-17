@@ -1,0 +1,99 @@
+---
+title: "Logs de Syslog"
+metaTitle: "Enviar logs de Syslog a OpenReplay"
+metaDescription: "Recibe mensajes syslog por TCP con el OpenTelemetry Collector y luego apunta rsyslog o cualquier emisor de syslog hacia él."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="syslog" />
+
+<LogEndpoint />
+
+## Requisitos previos
+
+- Un proyecto de OpenReplay y una clave de ingesta. En OpenReplay, abre **Preferences → OpenTelemetry** y crea una clave; se muestra una sola vez.
+
+## Configuración
+
+<Steps>
+
+### Instalar el OpenTelemetry Collector
+
+Instala la distribución **contrib**, `otelcol-contrib`, desde los [paquetes oficiales](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker o binario). Incluye todos los receptores que se usan en estas guías.
+
+### Configurar el colector
+
+```yaml title="config.yaml"
+receivers:
+  syslog:
+    tcp:
+      listen_address: 0.0.0.0:54527
+    protocol: rfc5424
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: syslog
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [syslog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Reenviar desde rsyslog
+
+```properties title="/etc/rsyslog.d/50-openreplay.conf"
+*.* action(type="omfwd" target="127.0.0.1" port="54527" protocol="tcp"
+       template="RSYSLOG_SyslogProtocol23Format")
+```
+
+```bash
+sudo systemctl restart rsyslog
+```
+
+### Iniciar el colector
+
+Guarda la configuración como `/etc/otelcol-contrib/config.yaml` y reinicia el servicio:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Emisores antiguos.** Para los dispositivos que solo envían syslog BSD, define `protocol: rfc3164`.
+
+</Aside>
+
+## Verificar
+
+<LogVerify />
+
+## Solución de problemas
+
+<LogTroubleshooting />

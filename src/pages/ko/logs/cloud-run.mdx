@@ -1,0 +1,101 @@
+---
+title: "Cloud Run 로그"
+metaTitle: "OpenReplay로 Cloud Run 로그 전송하기"
+metaDescription: "Cloud Logging이 Cloud Run 항목을 Pub/Sub 토픽으로 라우팅합니다. OpenTelemetry Collector가 구독을 읽어 OpenReplay로 전달합니다."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="cloud-run" />
+
+<LogEndpoint />
+
+## 사전 요구 사항
+
+- OpenReplay 프로젝트와 수집 키. OpenReplay에서 **Preferences → OpenTelemetry**를 열고 키를 생성하세요. 키는 한 번만 표시됩니다.
+- `roles/pubsub.subscriber` 역할이 부여된 컬렉터용 서비스 계정.
+
+## 설정
+
+<Steps>
+
+### 토픽, 구독, 싱크 생성
+
+```bash
+gcloud pubsub topics create openreplay-logs
+gcloud pubsub subscriptions create openreplay-logs-sub --topic openreplay-logs
+gcloud logging sinks create openreplay-cloud-run \
+  pubsub.googleapis.com/projects/my-project/topics/openreplay-logs \
+  --log-filter='resource.type="cloud_run_revision"'
+```
+
+### 싱크에 게시 권한 부여
+
+이전 명령이 출력한 싱크의 작성자 ID에 게시 권한을 부여합니다:
+
+```bash
+gcloud pubsub topics add-iam-policy-binding openreplay-logs \
+  --member=<writer-identity> --role=roles/pubsub.publisher
+```
+
+### OpenTelemetry Collector 설치
+
+**contrib** 배포판인 `otelcol-contrib`를 [공식 패키지](https://opentelemetry.io/docs/collector/installation/)(deb, rpm, MSI, Docker 또는 바이너리)로 설치합니다. 이 가이드들에서 사용하는 모든 리시버가 포함되어 있습니다.
+
+### 컬렉터 구성
+
+```yaml title="config.yaml"
+receivers:
+  googlecloudpubsub:
+    project: my-project
+    subscription: projects/my-project/subscriptions/openreplay-logs-sub
+    encoding: cloud_logging
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: cloud-run
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [googlecloudpubsub]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### 컬렉터 시작
+
+구성을 `/etc/otelcol-contrib/config.yaml`로 저장하고 서비스를 다시 시작합니다:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+## 확인
+
+<LogVerify delayed />
+
+## 문제 해결
+
+<LogTroubleshooting />

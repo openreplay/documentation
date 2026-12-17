@@ -1,0 +1,62 @@
+---
+title: "HTTP (JSON) 日志"
+metaTitle: "将 HTTP (JSON) 日志发送到 OpenReplay"
+metaDescription: "使用任意 HTTP 客户端以纯 JSON 发送日志。当工具不支持 OTLP 时可使用此方式。该格式与 SigNoz /logs/json 兼容。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="http" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+
+## 设置
+
+<Steps>
+
+### 发送请求
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/logs/json \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "timestamp": 1764770000,
+    "severity_text": "error",
+    "message": "payment declined",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+    "attributes": {"order.id": "A-1042"},
+    "resources": {"service.name": "payments"}
+  }]'
+```
+
+### 映射你的字段
+
+| 字段 | 说明 |
+| --- | --- |
+| `message` 或 `body` | 日志行。对象会作为结构化正文存储。 |
+| `timestamp` | 以秒、毫秒、微秒或纳秒表示的 Unix 时间，或 RFC 3339 字符串。默认为请求到达的时间。 |
+| `severity_text`、`severity_number` | 提供其中之一即可。`level` 字段也可以。 |
+| `trace_id`、`span_id` | 将日志关联到链路追踪的十六进制 ID。也接受 `traceId` 和 `spanId`。 |
+| `attributes` | 该记录的键值对。任何其他顶层字段都会成为属性。 |
+| `resources` | 来源的属性，例如 `service.name`。 |
+
+请求体可以是 JSON 数组、单个对象或换行符分隔的 JSON。可使用 `Content-Encoding: gzip` 进行 gzip 压缩。
+
+</Steps>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

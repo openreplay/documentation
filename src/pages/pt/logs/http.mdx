@@ -1,0 +1,62 @@
+---
+title: "Logs via HTTP (JSON)"
+metaTitle: "Envie logs via HTTP (JSON) para o OpenReplay"
+metaDescription: "Envie logs como JSON simples com qualquer cliente HTTP. Use esta opção quando uma ferramenta não oferecer suporte a OTLP. O formato é compatível com o /logs/json do SigNoz."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="http" />
+
+<LogEndpoint />
+
+## Pré-requisitos
+
+- Um projeto do OpenReplay e uma chave de ingestão. No OpenReplay, abra **Preferences → OpenTelemetry** e crie uma chave; ela é exibida uma única vez.
+
+## Configuração
+
+<Steps>
+
+### Enviar uma requisição
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/logs/json \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "timestamp": 1764770000,
+    "severity_text": "error",
+    "message": "payment declined",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+    "attributes": {"order.id": "A-1042"},
+    "resources": {"service.name": "payments"}
+  }]'
+```
+
+### Mapear os seus campos
+
+| Campo | Descrição |
+| --- | --- |
+| `message` ou `body` | A linha de log. Objetos são armazenados como corpos estruturados. |
+| `timestamp` | Tempo Unix em segundos, milissegundos, microssegundos ou nanossegundos, ou uma string RFC 3339. Por padrão, usa o momento em que a requisição chega. |
+| `severity_text`, `severity_number` | Qualquer um dos dois é suficiente. Um campo `level` também funciona. |
+| `trace_id`, `span_id` | IDs hexadecimais que vinculam o log a um trace. `traceId` e `spanId` também são aceitos. |
+| `attributes` | Pares chave-valor deste registro. Qualquer outro campo de nível superior se torna um atributo. |
+| `resources` | Atributos da origem, como `service.name`. |
+
+O corpo pode ser um array JSON, um único objeto ou JSON delimitado por quebras de linha. Compacte-o com gzip usando `Content-Encoding: gzip`.
+
+</Steps>
+
+## Verificação
+
+<LogVerify />
+
+## Solução de problemas
+
+<LogTroubleshooting />

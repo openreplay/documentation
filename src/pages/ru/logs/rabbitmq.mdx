@@ -1,0 +1,90 @@
+---
+title: "Логи RabbitMQ"
+metaTitle: "Отправка логов RabbitMQ в OpenReplay"
+metaDescription: "Считывайте файлы логов RabbitMQ с помощью OpenTelemetry Collector, работающего на том же хосте."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="rabbitmq" />
+
+<LogEndpoint />
+
+## Предварительные требования
+
+- Проект OpenReplay и ключ приёма. В OpenReplay откройте **Preferences → OpenTelemetry** и создайте ключ; он показывается один раз.
+- Доступ на чтение файлов логов для пользователя коллектора. В большинстве систем Linux добавьте `otelcol-contrib` в группу `adm`.
+
+## Настройка
+
+<Steps>
+
+### Установите OpenTelemetry Collector
+
+Установите дистрибутив **contrib**, `otelcol-contrib`, из [официальных пакетов](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker или бинарный файл). Он включает все ресиверы, используемые в этих руководствах.
+
+### Настройте коллектор
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/log/rabbitmq/*.log
+    start_at: end
+    include_file_name: true
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: rabbitmq
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Запустите коллектор
+
+Сохраните конфигурацию как `/etc/otelcol-contrib/config.yaml` и перезапустите службу:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Уровень важности.** OpenReplay определяет уровень по полям вроде `level` или `severity` либо по ключевым словам, таким как `ERROR` и `WARN`, в самой строке.
+
+</Aside>
+
+## Проверка
+
+<LogVerify />
+
+## Устранение неполадок
+
+<LogTroubleshooting />

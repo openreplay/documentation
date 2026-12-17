@@ -1,3 +1,6 @@
+import { LOG_CATEGORIES, LOG_SOURCES } from '../../components/logs/sources'
+import { localizedLogsText } from '../../components/logs/i18n'
+
 export type LocalizedText =
   | string
   | { en: string; fr?: string; es?: string; ru?: string; zh?: string; 'ar-ae'?: string; ja?: string; pt?: string; de?: string; ko?: string; it?: string }
@@ -308,6 +311,25 @@ const nav: NavItem = {
       text: 'Co-browsing', slug: 'co-browsing', icon: 'co-browsing', children: []
     },
     {
+      text: { en: 'Logs', fr: 'Logs', es: 'Logs', ru: 'Логи', zh: '日志', 'ar-ae': 'السجلات', ja: 'ログ', pt: 'Logs', de: 'Logs', ko: '로그', it: 'Log' },
+      slug: 'logs',
+      icon: 'logs',
+      children: [
+        { text: { en: 'Overview', fr: 'Aperçu', es: 'Descripción general', ru: 'Обзор', zh: '概览', 'ar-ae': 'نظرة عامة', ja: '概要', pt: 'Visão geral', de: 'Überblick', ko: '개요', it: 'Panoramica' }, slug: 'logs', children: [] },
+        // One group per catalogue category; the guides live in src/pages/<lang>/logs/.
+        // Group titles (and the few source names that are not product names) are translated in components/logs/translations.ts.
+        ...LOG_CATEGORIES.map((cat) => ({
+          text: localizedLogsText((ui) => ui.categories[cat.id], cat.title),
+          slug: null,
+          children: LOG_SOURCES.filter((s) => s.cat === cat.id).map((s) => ({
+            text: localizedLogsText((ui) => ui.sourceNames[s.id], s.name),
+            slug: `logs/${s.id}`,
+            children: [],
+          })),
+        })),
+      ]
+    },
+    {
       text: { en: 'Platform', fr: 'Plateforme', es: 'Plataforma', ru: 'Платформа', zh: '平台', 'ar-ae': 'المنصة', ja: 'プラットフォーム', pt: 'Plataforma', de: 'Plattform', ko: '플랫폼', it: 'Piattaforma' },
       slug: null,
       icon: 'null',
@@ -380,6 +402,7 @@ const nav: NavItem = {
       children: [
         { text: { en: 'Overview', fr: 'Aperçu', es: 'Descripción general', ru: 'Обзор', zh: '概览', 'ar-ae': 'نظرة عامة', ja: '概要', pt: 'Visão geral', de: 'Überblick', ko: '개요', it: 'Panoramica' }, slug: 'api', children: [] },
         { text: 'Assist', slug: 'api/assist', children: [] },
+        { text: { en: 'Audit Trail', fr: "Journal d'audit", es: 'Registro de auditoría', ru: 'Журнал аудита', zh: '审计跟踪', 'ar-ae': 'سجل التدقيق' }, slug: 'api/audit-trail', children: [] },
         { text: { en: 'Events', fr: 'Événements', es: 'Eventos', ru: 'События', zh: '事件', 'ar-ae': 'الأحداث', ja: 'イベント', pt: 'Eventos', de: 'Ereignisse', ko: '이벤트', it: 'Eventi' }, slug: 'api/events', children: [] },
         { text: { en: 'Jobs', fr: 'Tâches', es: 'Trabajos', ru: 'Задания', zh: '任务', 'ar-ae': 'المهام', ja: 'ジョブ', pt: 'Jobs', de: 'Jobs', ko: '작업', it: 'Job' }, slug: 'api/jobs', children: [] },
         { text: { en: 'Projects', fr: 'Projets', es: 'Proyectos', ru: 'Проекты', zh: '项目', 'ar-ae': 'المشاريع', ja: 'プロジェクト', pt: 'Projetos', de: 'Projekte', ko: '프로젝트', it: 'Progetti' }, slug: 'api/projects', children: [] },

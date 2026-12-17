@@ -1,0 +1,55 @@
+---
+title: "Logs aus DBOS"
+metaTitle: "Logs aus DBOS an OpenReplay senden"
+metaDescription: "DBOS exportiert Logs über OTLP/HTTP, wenn OTLP in der Konfiguration aktiviert ist."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="dbos" />
+
+<LogEndpoint />
+
+## Voraussetzungen
+
+- Ein OpenReplay-Projekt und ein Ingest-Schlüssel. Öffnen Sie in OpenReplay **Preferences → OpenTelemetry** und erstellen Sie einen Schlüssel; er wird nur einmal angezeigt.
+
+## Einrichtung
+
+<Steps>
+
+### Mit OpenTelemetry-Unterstützung installieren
+
+```bash
+pip install "dbos[otel]"
+```
+
+### OTLP-Export aktivieren
+
+```python title="main.py"
+from dbos import DBOS
+
+DBOS(config={
+    "name": "my-dbos-app",
+    "enable_otlp": True,
+    "otlp_logs_endpoints": ["https://api.openreplay.com/ingest/v1/otlp/v1/logs"],
+})
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+```
+
+</Steps>
+
+## Überprüfen
+
+<LogVerify />
+
+## Fehlerbehebung
+
+<LogTroubleshooting />

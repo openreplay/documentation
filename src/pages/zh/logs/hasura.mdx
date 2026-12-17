@@ -1,0 +1,53 @@
+---
+title: "Hasura 日志"
+metaTitle: "将 Hasura 日志发送到 OpenReplay"
+metaDescription: "Hasura Cloud 和 Enterprise 通过 OTLP/HTTP 导出日志。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="hasura" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+- Hasura Cloud，或自托管的 Hasura Enterprise v2.35 或更高版本。
+
+## 设置
+
+<Steps>
+
+### 配置导出器
+
+在控制台中打开 **Settings → OpenTelemetry Exporter**，或添加下面的元数据并通过 `hasura metadata apply` 应用：
+
+```yaml title="metadata/opentelemetry.yaml"
+status: enabled
+data_types:
+  - logs
+exporter_otlp:
+  otlp_logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+  protocol: http/protobuf
+  headers:
+    - name: Authorization
+      value: Bearer <YOUR_INGEST_KEY>
+  resource_attributes:
+    - name: service.name
+      value: hasura
+```
+
+</Steps>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

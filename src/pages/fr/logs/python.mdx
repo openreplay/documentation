@@ -1,0 +1,76 @@
+---
+title: "Logs Python"
+metaTitle: "Envoyer les logs Python vers OpenReplay"
+metaDescription: "Envoyez les enregistrements du module logging standard via le SDK OpenTelemetry Python. Vos appels de log existants restent inchangés."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="python" />
+
+<LogEndpoint />
+
+## Prérequis
+
+- Un projet OpenReplay et une clé d'ingestion. Dans OpenReplay, ouvrez **Preferences → OpenTelemetry** et créez une clé ; elle n'est affichée qu'une seule fois.
+- Python 3.9 ou version ultérieure.
+
+## Configuration
+
+<Steps>
+
+### Installer les packages
+
+```bash
+pip install opentelemetry-sdk opentelemetry-exporter-otlp-proto-http
+```
+
+### Attacher le handler OpenTelemetry
+
+Exécutez ce code une seule fois au démarrage, avant le premier appel de log :
+
+```python title="telemetry.py"
+import logging
+from opentelemetry._logs import set_logger_provider
+from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+
+provider = LoggerProvider()
+provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
+set_logger_provider(provider)
+
+logging.getLogger().addHandler(LoggingHandler(logger_provider=provider))
+logging.getLogger().setLevel(logging.INFO)
+```
+
+### Définir l'endpoint et la clé
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-python-app
+python app.py
+```
+
+</Steps>
+
+<Aside type="tip" title="Sans modification du code">
+
+Avec `pip install opentelemetry-distro`, vous pouvez ignorer l'étape 2 : exécutez `opentelemetry-instrument python app.py` en ajoutant `OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true`, `OTEL_LOGS_EXPORTER=otlp` et `OTEL_TRACES_EXPORTER=none` aux variables ci-dessus.
+
+</Aside>
+
+## Vérification
+
+<LogVerify />
+
+## Dépannage
+
+<LogTroubleshooting />

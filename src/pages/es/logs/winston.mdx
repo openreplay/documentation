@@ -1,0 +1,73 @@
+---
+title: "Logs de Winston"
+metaTitle: "Enviar logs de Winston a OpenReplay"
+metaDescription: "La instrumentación de Winston reenvía cada registro de Winston al SDK de logs de OpenTelemetry, que lo envía a OpenReplay. Las llamadas a tu logger no cambian."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="winston" />
+
+<LogEndpoint />
+
+## Requisitos previos
+
+- Un proyecto de OpenReplay y una clave de ingesta. En OpenReplay, abre **Preferences → OpenTelemetry** y crea una clave; se muestra una sola vez.
+- Node.js 18 o posterior.
+
+## Configuración
+
+<Steps>
+
+### Instalar los paquetes
+
+```bash
+npm install @opentelemetry/api @opentelemetry/sdk-logs @opentelemetry/resources \
+  @opentelemetry/exporter-logs-otlp-proto @opentelemetry/instrumentation @opentelemetry/instrumentation-winston @opentelemetry/winston-transport
+```
+
+### Crear el archivo de inicialización
+
+```javascript title="otel.js"
+const { logs } = require('@opentelemetry/api');
+const { LoggerProvider, BatchLogRecordProcessor } = require('@opentelemetry/sdk-logs');
+const { resourceFromAttributes } = require('@opentelemetry/resources');
+const { OTLPLogExporter } = require('@opentelemetry/exporter-logs-otlp-proto');
+const { registerInstrumentations } = require('@opentelemetry/instrumentation');
+const { WinstonInstrumentation } = require('@opentelemetry/instrumentation-winston');
+
+const provider = new LoggerProvider({
+  resource: resourceFromAttributes({ 'service.name': process.env.OTEL_SERVICE_NAME || 'my-node-app' }),
+  processors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
+});
+logs.setGlobalLoggerProvider(provider);
+registerInstrumentations({ instrumentations: [new WinstonInstrumentation()] });
+
+process.on('SIGTERM', () => provider.shutdown().finally(() => process.exit(0)));
+```
+
+### Definir el endpoint y la clave, y luego iniciar la aplicación
+
+Carga el archivo de inicialización antes que tu código para que el logger quede instrumentado:
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-node-app
+node --require ./otel.js app.js
+```
+
+</Steps>
+
+## Verificar
+
+<LogVerify />
+
+## Solución de problemas
+
+<LogTroubleshooting />

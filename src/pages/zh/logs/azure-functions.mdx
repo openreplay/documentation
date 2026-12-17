@@ -1,0 +1,107 @@
+---
+title: "Azure Functions 日志"
+metaTitle: "将 Azure Functions 日志发送到 OpenReplay"
+metaDescription: "Azure 将 Azure Functions 的诊断日志发送到 Event Hub。OpenTelemetry Collector 读取该 Event Hub，并将记录转发到 OpenReplay。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="azure-functions" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+- 一个与该资源位于同一区域的 Event Hubs 命名空间。
+
+## 设置
+
+<Steps>
+
+### 创建 Event Hub
+
+```bash
+az eventhubs eventhub create -g my-rg --namespace-name my-ns -n openreplay-logs
+az eventhubs eventhub authorization-rule create -g my-rg --namespace-name my-ns \
+  --eventhub-name openreplay-logs -n collector --rights Listen
+az eventhubs eventhub authorization-rule keys list -g my-rg --namespace-name my-ns \
+  --eventhub-name openreplay-logs -n collector --query primaryConnectionString -o tsv
+```
+
+保留最后一条命令输出的连接字符串；采集器需要用到它。
+
+### 将诊断日志发送到 Event Hub
+
+在 Azure 门户中，打开 Function App，进入 **Diagnostic settings → Add diagnostic setting**，选择日志类别，然后选择 **Stream to an event hub** 并指定上面创建的 Event Hub。使用 CLI：
+
+```bash
+az monitor diagnostic-settings create -n openreplay \
+  --resource <resource-id> \
+  --event-hub openreplay-logs \
+  --event-hub-rule <namespace-authorization-rule-id> \
+  --logs '[{"categoryGroup":"allLogs","enabled":true}]'
+```
+
+### 安装 OpenTelemetry Collector
+
+从[官方安装包](https://opentelemetry.io/docs/collector/installation/)（deb、rpm、MSI、Docker 或二进制文件）安装 **contrib** 发行版 `otelcol-contrib`。它包含这些指南中用到的所有接收器。
+
+### 配置采集器
+
+粘贴第一步中的连接字符串：
+
+```yaml title="config.yaml"
+receivers:
+  azureeventhub:
+    connection: "Endpoint=sb://my-ns.servicebus.windows.net/;SharedAccessKeyName=collector;SharedAccessKey=<key>;EntityPath=openreplay-logs"
+    format: azure
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: azure-functions
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [azureeventhub]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### 启动采集器
+
+将配置保存为 `/etc/otelcol-contrib/config.yaml` 并重启服务：
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+## 验证
+
+<LogVerify delayed />
+
+## 故障排查
+
+<LogTroubleshooting />

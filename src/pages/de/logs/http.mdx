@@ -1,0 +1,62 @@
+---
+title: "Logs per HTTP (JSON)"
+metaTitle: "Logs per HTTP (JSON) an OpenReplay senden"
+metaDescription: "Senden Sie Logs als einfaches JSON mit einem beliebigen HTTP-Client. Verwenden Sie diesen Weg, wenn ein Tool kein OTLP unterstützt. Das Format ist kompatibel mit SigNoz /logs/json."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="http" />
+
+<LogEndpoint />
+
+## Voraussetzungen
+
+- Ein OpenReplay-Projekt und ein Ingest-Schlüssel. Öffnen Sie in OpenReplay **Preferences → OpenTelemetry** und erstellen Sie einen Schlüssel; er wird nur einmal angezeigt.
+
+## Einrichtung
+
+<Steps>
+
+### Anfrage senden
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/logs/json \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "timestamp": 1764770000,
+    "severity_text": "error",
+    "message": "payment declined",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+    "attributes": {"order.id": "A-1042"},
+    "resources": {"service.name": "payments"}
+  }]'
+```
+
+### Felder zuordnen
+
+| Feld | Beschreibung |
+| --- | --- |
+| `message` oder `body` | Die Log-Zeile. Objekte werden als strukturierte Bodys gespeichert. |
+| `timestamp` | Unix-Zeit in Sekunden, Millisekunden, Mikrosekunden oder Nanosekunden oder eine Zeichenfolge nach RFC 3339. Standard ist der Zeitpunkt, zu dem die Anfrage eintrifft. |
+| `severity_text`, `severity_number` | Eines von beiden genügt. Ein Feld `level` funktioniert ebenfalls. |
+| `trace_id`, `span_id` | Hex-IDs, die das Log mit einem Trace verknüpfen. `traceId` und `spanId` werden ebenfalls akzeptiert. |
+| `attributes` | Schlüssel-Wert-Paare für diesen Eintrag. Jedes andere Feld der obersten Ebene wird zu einem Attribut. |
+| `resources` | Attribute der Quelle, zum Beispiel `service.name`. |
+
+Der Body kann ein JSON-Array, ein einzelnes Objekt oder durch Zeilenumbrüche getrenntes JSON sein. Komprimieren Sie ihn mit `Content-Encoding: gzip`.
+
+</Steps>
+
+## Überprüfen
+
+<LogVerify />
+
+## Fehlerbehebung
+
+<LogTroubleshooting />

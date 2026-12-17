@@ -1,0 +1,91 @@
+---
+title: "سجلات Kubelet"
+metaTitle: "إرسال سجلات Kubelet إلى OpenReplay"
+metaDescription: "اقرأ سجلات kubelet من يوميات systemd على كل عقدة باستخدام OpenTelemetry Collector."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="kubelet" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+- المجمِّع مثبَّت على العقدة من حزمة deb أو rpm، ليتمكن من تشغيل `journalctl`. صورة الحاوية لا تتضمنه.
+
+## الإعداد
+
+<Steps>
+
+### تثبيت OpenTelemetry Collector
+
+ثبّت توزيعة **contrib**، أي `otelcol-contrib`، من [الحزم الرسمية](https://opentelemetry.io/docs/collector/installation/) (deb أو rpm أو MSI أو Docker أو ملف ثنائي). تتضمن كل المستقبِلات المستخدمة في هذه الأدلة.
+
+### تكوين المجمِّع
+
+```yaml title="config.yaml"
+receivers:
+  journald:
+    directory: /var/log/journal
+    units:
+      - kubelet.service
+      - containerd.service
+    priority: info
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: kubelet
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [journald]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### تشغيل المجمِّع
+
+احفظ التكوين باسم `/etc/otelcol-contrib/config.yaml` وأعد تشغيل الخدمة:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="tip" title="سجلات الـ pods">
+
+للحصول على سجلات أحمال العمل لديك، اتبع دليل [Kubernetes](/logs/kubernetes).
+
+</Aside>
+
+## التحقق
+
+<LogVerify />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />

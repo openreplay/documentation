@@ -1,0 +1,73 @@
+---
+title: "سجلات Bunyan"
+metaTitle: "إرسال سجلات Bunyan إلى OpenReplay"
+metaDescription: "تعيد أداة القياس الخاصة بـ Bunyan توجيه كل إدخال من Bunyan إلى حزمة SDK للسجلات من OpenTelemetry، التي ترسله إلى OpenReplay. تبقى استدعاءات المسجِّل لديك كما هي."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="bunyan" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+- Node.js 18 أو أحدث.
+
+## الإعداد
+
+<Steps>
+
+### تثبيت الحزم
+
+```bash
+npm install @opentelemetry/api @opentelemetry/sdk-logs @opentelemetry/resources \
+  @opentelemetry/exporter-logs-otlp-proto @opentelemetry/instrumentation @opentelemetry/instrumentation-bunyan
+```
+
+### إنشاء ملف الإعداد
+
+```javascript title="otel.js"
+const { logs } = require('@opentelemetry/api');
+const { LoggerProvider, BatchLogRecordProcessor } = require('@opentelemetry/sdk-logs');
+const { resourceFromAttributes } = require('@opentelemetry/resources');
+const { OTLPLogExporter } = require('@opentelemetry/exporter-logs-otlp-proto');
+const { registerInstrumentations } = require('@opentelemetry/instrumentation');
+const { BunyanInstrumentation } = require('@opentelemetry/instrumentation-bunyan');
+
+const provider = new LoggerProvider({
+  resource: resourceFromAttributes({ 'service.name': process.env.OTEL_SERVICE_NAME || 'my-node-app' }),
+  processors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
+});
+logs.setGlobalLoggerProvider(provider);
+registerInstrumentations({ instrumentations: [new BunyanInstrumentation()] });
+
+process.on('SIGTERM', () => provider.shutdown().finally(() => process.exit(0)));
+```
+
+### ضبط نقطة النهاية والمفتاح ثم تشغيل التطبيق
+
+حمّل ملف الإعداد قبل كودك حتى يُجهَّز المسجِّل بأداة القياس:
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-node-app
+node --require ./otel.js app.js
+```
+
+</Steps>
+
+## التحقق
+
+<LogVerify />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />

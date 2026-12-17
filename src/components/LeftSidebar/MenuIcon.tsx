@@ -59,6 +59,11 @@ const MenuIcon = (props) => {
 					</clipPath>
 				</defs>
 			</svg>);
+			case 'logs':
+				return (<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+					<rect x="1.5" y="2" width="13" height="12" rx="2" />
+					<path d="M4.5 5.5h1M7.5 5.5h4M4.5 8h1M7.5 8h3M4.5 10.5h1M7.5 10.5h4.5" />
+				</svg>);
 			case 'co-browsing':
 				return (<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
 					<svg viewBox="0 0 16 16" width="16px" height="16px">

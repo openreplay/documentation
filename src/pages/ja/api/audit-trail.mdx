@@ -1,0 +1,182 @@
+---
+title: "Audit Trail"
+metaTitle: "Audit Trail"
+metaDescription: "チームメンバーが OpenReplay で行った操作の監査証跡を取得する方法。"
+---
+import Aside from '~/components/Aside.astro'
+
+<Aside type="note">
+Enterprise Edition（EE）でのみ利用できます。
+</Aside>
+
+監査証跡には、セッションリプレイを開く、プロジェクト設定を変更する、メンバーを招待する、ロールを編集するなど、チームメンバーが OpenReplay で行った操作が記録されます。各エントリには、誰が、いつ操作を行い、どのエンドポイントが呼び出され、どのステータスが返されたかが示されます。Organization API Key を使った呼び出し（この API への呼び出しを含む）も、チームメンバーなしで記録されます。これらは組織の監査証跡に表示され、プロジェクトのエンドポイント（URL にプロジェクトキーを含むもの）への呼び出しは、そのプロジェクトの監査証跡にも表示されます。
+
+以下の 2 つのエンドポイントはどちらも、デフォルトでエントリを新しい順に返し、`userId` で 1 人のチームメンバーに絞り込むことができ、ページネーションに対応しています。
+
+## 組織の監査証跡の取得
+
+API キーを所有する組織のすべてのエントリを返します。すべてのプロジェクトでの操作に加え、どのプロジェクトにも属さない組織レベルの操作（メンバー、ロール、Webhook、API キーのローテーション、アカウント設定）が含まれます。
+
+### メソッド
+
+`GET`
+
+### URL
+
+`/public/trails`
+
+### パラメーター
+
+| 名前 | 型 | 説明 |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| userId | integer | このチームメンバーによるエントリのみ（任意、URL クエリパラメーター）。これは各エントリで返される OpenReplay のユーザー ID であり、`tracker.setUserID` の値ではありません |
+| startDate | epoch (ms) | 時間枠の開始（任意、デフォルト: 7 日前） |
+| endDate | epoch (ms) | 時間枠の終了（任意、デフォルト: 現在から 1 日後）。`startDate` より前の値は指定できません |
+| limit | integer | ページサイズ、1〜10000（任意、デフォルト: 200） |
+| page | integer | ページ番号、1 から開始（任意、デフォルト: 1） |
+| order | string | `createdAt` を基準とした `asc` または `desc`（任意、デフォルト: `desc`） |
+
+### リクエストヘッダー
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### ステータスコード
+
+`200`: レスポンスは JSON としてボディで送信されます  
+`400`: 無効なクエリパラメーター（数値でない値または負の値、`userId` が 0、`limit` または `page` が範囲外、`startDate` が `endDate` より後、不明な `order`）  
+`401`: API キーがない、または無効です
+
+### リクエスト例
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/trails?userId=42&startDate=1733011200000&endDate=1733616000000&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### レスポンス例
+
+`total` は、全ページを通じて条件に一致するエントリの数です。
+
+```json
+{
+  "data": {
+    "total": 2,
+    "trails": [
+      {
+        "createdAt": 1733500812345,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "delete_member",
+        "method": "DELETE",
+        "pathFormat": "/client/members/{memberId}",
+        "endpoint": "/client/members/17",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      },
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## プロジェクトの監査証跡の取得
+
+1 つのプロジェクトのエントリのみを返します。組織レベルの操作は含まれません。それらについては[組織の監査証跡](#retrieve-the-organizations-audit-trail)を使用してください。
+
+<Aside type="caution">
+エントリがプロジェクトに関連付けられるのは v2.0.0 以降です。アップグレード前に記録されたエントリは、組織の監査証跡でのみ返されます。
+</Aside>
+
+### メソッド
+
+`GET`
+
+### URL
+
+`/public/:projectKey/trails`
+
+### パラメーター
+
+| 名前 | 型 | 説明 |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| projectKey | string | プロジェクトキー（必須） |
+| userId | integer | このチームメンバーによるエントリのみ（任意、URL クエリパラメーター）。これは各エントリで返される OpenReplay のユーザー ID であり、`tracker.setUserID` の値ではありません |
+| startDate | epoch (ms) | 時間枠の開始（任意、デフォルト: 7 日前） |
+| endDate | epoch (ms) | 時間枠の終了（任意、デフォルト: 現在から 1 日後）。`startDate` より前の値は指定できません |
+| limit | integer | ページサイズ、1〜10000（任意、デフォルト: 200） |
+| page | integer | ページ番号、1 から開始（任意、デフォルト: 1） |
+| order | string | `createdAt` を基準とした `asc` または `desc`（任意、デフォルト: `desc`） |
+
+### リクエストヘッダー
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### ステータスコード
+
+`200`: レスポンスは JSON としてボディで送信されます  
+`400`: 無効なクエリパラメーター（数値でない値または負の値、`userId` が 0、`limit` または `page` が範囲外、`startDate` が `endDate` より後、不明な `order`）  
+`401`: API キーがない、または無効であるか、プロジェクトキーがご利用の組織に属していません
+
+### リクエスト例
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/3sWXSsqHgSKnE87YkNJK/trails?userId=42&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### レスポンス例
+
+```json
+{
+  "data": {
+    "total": 1,
+    "trails": [
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## レスポンスフィールド
+
+| 名前 | 型 | 説明 |
+|------------|------------|--------------------------------------------------------------------------------------|
+| createdAt | epoch (ms) | 操作が行われた日時 |
+| userId | integer | 操作を行ったチームメンバー。API キーによる呼び出しの場合は `null` |
+| email | string | チームメンバーのメールアドレス。API キーによる呼び出しの場合は `null` |
+| username | string | チームメンバーの名前。API キーによる呼び出しの場合は `null` |
+| action | string | 操作名。例: `get_session_replay`、`edit_gdpr`、`delete_member` |
+| method | string | 呼び出しの HTTP メソッド |
+| pathFormat | string | 呼び出されたルートテンプレート |
+| endpoint | string | 実際に呼び出されたパス |
+| parameters | object | 呼び出しのクエリ文字列パラメーター。機密性の高い値は `"HIDDEN"` に置き換えられます |
+| payload | object | 呼び出しのリクエストボディ。ない場合は `null`。機密性の高い値は `"HIDDEN"` に置き換えられます |
+| status | integer | 呼び出しが返した HTTP ステータスコード |

@@ -1,0 +1,63 @@
+---
+title: "Логи Vector"
+metaTitle: "Отправка логов Vector в OpenReplay"
+metaDescription: "Vector отправляет события на JSON-эндпоинт OpenReplay с помощью своего приёмника HTTP."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="vector" />
+
+<LogEndpoint />
+
+## Предварительные требования
+
+- Проект OpenReplay и ключ приёма. В OpenReplay откройте **Preferences → OpenTelemetry** и создайте ключ; он показывается один раз.
+
+## Настройка
+
+<Steps>
+
+### Добавьте приёмник
+
+```yaml title="vector.yaml"
+transforms:
+  openreplay_fields:
+    type: remap
+    inputs: [my_source]
+    source: |
+      .resources = {"service.name": "myapp"}
+
+sinks:
+  openreplay:
+    type: http
+    inputs: [openreplay_fields]
+    uri: https://api.openreplay.com/ingest/v1/otlp/logs/json
+    method: post
+    compression: gzip
+    encoding:
+      codec: json
+    request:
+      headers:
+        Authorization: "Bearer <YOUR_INGEST_KEY>"
+```
+
+### Перезапустите Vector
+
+```bash
+sudo systemctl restart vector
+```
+
+</Steps>
+
+## Проверка
+
+<LogVerify />
+
+## Устранение неполадок
+
+<LogTroubleshooting />

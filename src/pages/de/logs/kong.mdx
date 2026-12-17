@@ -1,0 +1,52 @@
+---
+title: "Logs aus Kong Gateway"
+metaTitle: "Logs aus Kong Gateway an OpenReplay senden"
+metaDescription: "Das mitgelieferte OpenTelemetry-Plugin in Kong Gateway 3.8 und neuer exportiert Zugriffs- und Laufzeit-Logs über OTLP/HTTP."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="kong" />
+
+<LogEndpoint />
+
+## Voraussetzungen
+
+- Ein OpenReplay-Projekt und ein Ingest-Schlüssel. Öffnen Sie in OpenReplay **Preferences → OpenTelemetry** und erstellen Sie einen Schlüssel; er wird nur einmal angezeigt.
+- Kong Gateway 3.8 oder neuer.
+
+## Einrichtung
+
+<Steps>
+
+### Plugin aktivieren
+
+```yaml title="kong.yaml"
+_format_version: "3.0"
+plugins:
+  - name: opentelemetry
+    config:
+      logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+      headers:
+        Authorization: Bearer <YOUR_INGEST_KEY>
+      resource_attributes:
+        service.name: kong
+```
+
+```bash
+deck gateway sync kong.yaml
+```
+
+</Steps>
+
+## Überprüfen
+
+<LogVerify />
+
+## Fehlerbehebung
+
+<LogTroubleshooting />

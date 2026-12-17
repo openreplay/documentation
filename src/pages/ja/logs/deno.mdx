@@ -1,0 +1,52 @@
+---
+title: "Deno のログ"
+metaTitle: "Deno のログを OpenReplay に送信する"
+metaDescription: "Deno には OpenTelemetry が組み込まれています。有効にすると、console.log などの出力がログとしてエクスポートされます。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="deno" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+- Deno 2.2 以降。
+
+## セットアップ
+
+<Steps>
+
+### OpenTelemetry を有効にして実行する
+
+```bash
+export OTEL_DENO=true
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-deno-app
+deno run --allow-net --allow-env main.ts
+```
+
+</Steps>
+
+<Aside type="note">
+
+**ログのみ。** OpenReplay が受け付けるのはログです。Deno はトレースとメトリクスもエクスポートしますが、エンドポイントはこれらを `404` で拒否します。ログには影響しません。
+
+</Aside>
+
+## 動作確認
+
+<LogVerify />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

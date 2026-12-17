@@ -1,0 +1,182 @@
+---
+title: "Audit Trail"
+metaTitle: "Audit Trail"
+metaDescription: "Como recuperar a trilha de auditoria das ações que os membros da sua equipe realizam no OpenReplay."
+---
+import Aside from '~/components/Aside.astro'
+
+<Aside type="note">
+Disponível apenas para a Enterprise Edition (EE).
+</Aside>
+
+A trilha de auditoria registra as ações que os membros da sua equipe realizam no OpenReplay, como abrir um session replay, alterar as configurações do projeto, convidar um membro ou editar uma função. Cada entrada informa quem realizou a ação, quando, qual endpoint foi chamado e qual status ele retornou. As chamadas feitas com a chave de API da organização, incluindo as chamadas a esta API, também são registradas, sem um membro da equipe associado. Elas aparecem na trilha de auditoria da organização, e as chamadas aos endpoints de um projeto (aqueles com a chave do projeto na URL) também aparecem na trilha de auditoria desse projeto.
+
+Os dois endpoints abaixo retornam, por padrão, as entradas da mais recente para a mais antiga, podem ser restritos a um único membro da equipe com `userId` e são paginados.
+
+## Recuperar a trilha de auditoria da organização
+
+Retorna todas as entradas da organização à qual a chave de API pertence: ações em todos os projetos, além das ações no nível da organização que não pertencem a nenhum projeto (membros, funções, webhooks, rotação da chave de API, configurações da conta).
+
+### Método
+
+`GET`
+
+### URL
+
+`/public/trails`
+
+### Parâmetros
+
+| Nome | Tipo | Descrição |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| userId | integer | Apenas as entradas deste membro da equipe (opcional, parâmetro de consulta da URL). Este é o ID de usuário do OpenReplay retornado em cada entrada, não um valor de `tracker.setUserID` |
+| startDate | epoch (ms) | Início da janela de tempo (opcional, padrão: 7 dias atrás) |
+| endDate | epoch (ms) | Fim da janela de tempo (opcional, padrão: 1 dia a partir de agora). Não pode ser anterior a `startDate` |
+| limit | integer | Tamanho da página, 1-10000 (opcional, padrão: 200) |
+| page | integer | Número da página, começando em 1 (opcional, padrão: 1) |
+| order | string | `asc` ou `desc` por `createdAt` (opcional, padrão: `desc`) |
+
+### Cabeçalhos da requisição
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### Códigos de status
+
+`200`: Resposta enviada como JSON no corpo  
+`400`: Parâmetro de consulta inválido (valor não numérico ou negativo, `userId` igual a 0, `limit` ou `page` fora do intervalo, `startDate` posterior a `endDate`, `order` desconhecido)  
+`401`: Chave de API ausente ou inválida
+
+### Exemplo de requisição
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/trails?userId=42&startDate=1733011200000&endDate=1733616000000&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### Exemplo de resposta
+
+`total` é o número de entradas correspondentes, considerando todas as páginas.
+
+```json
+{
+  "data": {
+    "total": 2,
+    "trails": [
+      {
+        "createdAt": 1733500812345,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "delete_member",
+        "method": "DELETE",
+        "pathFormat": "/client/members/{memberId}",
+        "endpoint": "/client/members/17",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      },
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## Recuperar a trilha de auditoria de um projeto
+
+Retorna apenas as entradas de um projeto. As ações no nível da organização não são incluídas; para elas, use [a trilha de auditoria da organização](#retrieve-the-organizations-audit-trail).
+
+<Aside type="caution">
+As entradas são vinculadas ao respectivo projeto a partir da v2.0.0. As entradas registradas antes da atualização são retornadas apenas pela trilha de auditoria da organização.
+</Aside>
+
+### Método
+
+`GET`
+
+### URL
+
+`/public/:projectKey/trails`
+
+### Parâmetros
+
+| Nome | Tipo | Descrição |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| projectKey | string | A chave do projeto (obrigatório) |
+| userId | integer | Apenas as entradas deste membro da equipe (opcional, parâmetro de consulta da URL). Este é o ID de usuário do OpenReplay retornado em cada entrada, não um valor de `tracker.setUserID` |
+| startDate | epoch (ms) | Início da janela de tempo (opcional, padrão: 7 dias atrás) |
+| endDate | epoch (ms) | Fim da janela de tempo (opcional, padrão: 1 dia a partir de agora). Não pode ser anterior a `startDate` |
+| limit | integer | Tamanho da página, 1-10000 (opcional, padrão: 200) |
+| page | integer | Número da página, começando em 1 (opcional, padrão: 1) |
+| order | string | `asc` ou `desc` por `createdAt` (opcional, padrão: `desc`) |
+
+### Cabeçalhos da requisição
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### Códigos de status
+
+`200`: Resposta enviada como JSON no corpo  
+`400`: Parâmetro de consulta inválido (valor não numérico ou negativo, `userId` igual a 0, `limit` ou `page` fora do intervalo, `startDate` posterior a `endDate`, `order` desconhecido)  
+`401`: Chave de API ausente ou inválida, ou a chave do projeto não pertence à sua organização
+
+### Exemplo de requisição
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/3sWXSsqHgSKnE87YkNJK/trails?userId=42&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### Exemplo de resposta
+
+```json
+{
+  "data": {
+    "total": 1,
+    "trails": [
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## Campos da resposta
+
+| Nome | Tipo | Descrição |
+|------------|------------|--------------------------------------------------------------------------------------|
+| createdAt | epoch (ms) | Quando a ação ocorreu |
+| userId | integer | O membro da equipe que realizou a ação, `null` para chamadas feitas com a chave de API |
+| email | string | O e-mail do membro da equipe, `null` para chamadas feitas com a chave de API |
+| username | string | O nome do membro da equipe, `null` para chamadas feitas com a chave de API |
+| action | string | O nome da ação, por exemplo `get_session_replay`, `edit_gdpr`, `delete_member` |
+| method | string | Método HTTP da chamada |
+| pathFormat | string | Modelo de rota que foi chamado |
+| endpoint | string | Caminho real que foi chamado |
+| parameters | object | Parâmetros da query string da chamada. Valores sensíveis são substituídos por `"HIDDEN"` |
+| payload | object | Corpo da requisição da chamada, `null` se não houver. Valores sensíveis são substituídos por `"HIDDEN"` |
+| status | integer | Código de status HTTP retornado pela chamada |

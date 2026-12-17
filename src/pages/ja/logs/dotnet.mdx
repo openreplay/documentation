@@ -1,0 +1,64 @@
+---
+title: ".NET のログ"
+metaTitle: ".NET のログを OpenReplay に送信する"
+metaDescription: "ASP.NET Core および汎用ホストのアプリケーションは、OpenTelemetry .NET SDK を通じて ILogger の出力を送信します。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="dotnet" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+- .NET 8 以降。
+
+## セットアップ
+
+<Steps>
+
+### パッケージをインストールする
+
+```bash
+dotnet add package OpenTelemetry.Exporter.OpenTelemetryProtocol
+dotnet add package OpenTelemetry.Extensions.Hosting
+```
+
+### エクスポーターを登録する
+
+```csharp title="Program.cs"
+using OpenTelemetry.Exporter;
+using OpenTelemetry.Logs;
+
+builder.Logging.AddOpenTelemetry(options =>
+{
+    options.IncludeFormattedMessage = true;
+    options.IncludeScopes = true;
+    options.AddOtlpExporter(o => o.Protocol = OtlpExportProtocol.HttpProtobuf);
+});
+```
+
+### エンドポイントとキーを設定する
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-dotnet-app
+```
+
+</Steps>
+
+## 動作確認
+
+<LogVerify />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

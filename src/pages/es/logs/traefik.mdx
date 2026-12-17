@@ -1,0 +1,96 @@
+---
+title: "Logs de Traefik"
+metaTitle: "Enviar logs de Traefik a OpenReplay"
+metaDescription: "Lee los archivos de log de Traefik con el OpenTelemetry Collector ejecutándose en el mismo host."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="traefik" />
+
+<LogEndpoint />
+
+## Requisitos previos
+
+- Un proyecto de OpenReplay y una clave de ingesta. En OpenReplay, abre **Preferences → OpenTelemetry** y crea una clave; se muestra una sola vez.
+- La escritura de logs en archivos habilitada en formato JSON: `--accesslog.filepath=/var/log/traefik/access.log --accesslog.format=json --log.filepath=/var/log/traefik/traefik.log --log.format=json`.
+- Acceso de lectura a los archivos de log para el usuario del colector. En la mayoría de los sistemas Linux, añade `otelcol-contrib` al grupo `adm`.
+
+## Configuración
+
+<Steps>
+
+### Instalar el OpenTelemetry Collector
+
+Instala la distribución **contrib**, `otelcol-contrib`, desde los [paquetes oficiales](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker o binario). Incluye todos los receptores que se usan en estas guías.
+
+### Configurar el colector
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/log/traefik/access.log
+      - /var/log/traefik/traefik.log
+    start_at: end
+    include_file_name: true
+    operators:
+      - type: json_parser
+        parse_from: body
+        if: 'body matches "^\\{"'
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: traefik
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Iniciar el colector
+
+Guarda la configuración como `/etc/otelcol-contrib/config.yaml` y reinicia el servicio:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Severidad.** OpenReplay lee el nivel de campos como `level` o `severity`, o de palabras clave como `ERROR` y `WARN` en la propia línea.
+
+</Aside>
+
+## Verificar
+
+<LogVerify />
+
+## Solución de problemas
+
+<LogTroubleshooting />

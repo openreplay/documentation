@@ -1,0 +1,62 @@
+---
+title: "Log via HTTP (JSON)"
+metaTitle: "Inviare i log via HTTP (JSON) a OpenReplay"
+metaDescription: "Invia i log come semplice JSON con qualsiasi client HTTP. Usa questa soluzione quando uno strumento non supporta OTLP. Il formato è compatibile con SigNoz /logs/json."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="http" />
+
+<LogEndpoint />
+
+## Prerequisiti
+
+- Un progetto OpenReplay e una chiave di ingest. In OpenReplay, apri **Preferences → OpenTelemetry** e crea una chiave; viene mostrata una sola volta.
+
+## Configurazione
+
+<Steps>
+
+### Invia una richiesta
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/logs/json \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "timestamp": 1764770000,
+    "severity_text": "error",
+    "message": "payment declined",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+    "attributes": {"order.id": "A-1042"},
+    "resources": {"service.name": "payments"}
+  }]'
+```
+
+### Mappa i tuoi campi
+
+| Campo | Descrizione |
+| --- | --- |
+| `message` o `body` | La riga di log. Gli oggetti vengono memorizzati come body strutturati. |
+| `timestamp` | Tempo Unix in secondi, millisecondi, microsecondi o nanosecondi, oppure una stringa RFC 3339. Il valore predefinito è l'ora di arrivo della richiesta. |
+| `severity_text`, `severity_number` | Ne basta uno dei due. Funziona anche un campo `level`. |
+| `trace_id`, `span_id` | ID esadecimali che collegano il log a una trace. Sono accettati anche `traceId` e `spanId`. |
+| `attributes` | Coppie chiave-valore per questo record. Ogni altro campo di primo livello diventa un attributo. |
+| `resources` | Attributi della sorgente, come `service.name`. |
+
+Il body può essere un array JSON, un singolo oggetto o JSON delimitato da newline. Comprimilo con gzip usando `Content-Encoding: gzip`.
+
+</Steps>
+
+## Verifica
+
+<LogVerify />
+
+## Risoluzione dei problemi
+
+<LogTroubleshooting />
