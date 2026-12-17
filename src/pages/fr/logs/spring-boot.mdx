@@ -1,0 +1,59 @@
+---
+title: "Logs Spring Boot"
+metaTitle: "Envoyer les logs Spring Boot vers OpenReplay"
+metaDescription: "Les applications Spring Boot envoient leur sortie Logback ou Log4j2 via l'agent Java OpenTelemetry, sans modification du code."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="spring-boot" />
+
+<LogEndpoint />
+
+## Prérequis
+
+- Un projet OpenReplay et une clé d'ingestion. Dans OpenReplay, ouvrez **Preferences → OpenTelemetry** et créez une clé ; elle n'est affichée qu'une seule fois.
+- Java 8 ou version ultérieure.
+
+## Configuration
+
+<Steps>
+
+### Télécharger l'agent
+
+```bash
+curl -L -o opentelemetry-javaagent.jar \
+  https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/latest/download/opentelemetry-javaagent.jar
+```
+
+### Définir l'endpoint et la clé
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-spring-app
+export OTEL_LOGS_EXPORTER=otlp
+export OTEL_TRACES_EXPORTER=none
+export OTEL_METRICS_EXPORTER=none
+```
+
+### Démarrer l'application avec l'agent
+
+```bash
+java -javaagent:opentelemetry-javaagent.jar -jar app.jar
+```
+
+</Steps>
+
+## Vérification
+
+<LogVerify />
+
+## Dépannage
+
+<LogTroubleshooting />

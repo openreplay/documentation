@@ -1,0 +1,61 @@
+---
+title: "Cloudflare Workers 日志"
+metaTitle: "将 Cloudflare Workers 日志发送到 OpenReplay"
+metaDescription: "Workers Observability 可通过 OTLP 将 Worker 日志导出到任意端点，无需修改代码。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="cloudflare" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+- 一个使用 Wrangler 部署的 Worker。
+
+## 设置
+
+<Steps>
+
+### 添加目标
+
+在 Cloudflare 仪表板中，打开 **Observability → Destinations** 并添加一个类型为 **Logs** 的目标：
+
+| 设置 | 值 |
+| --- | --- |
+| Destination name | `openreplay` |
+| Endpoint | `https://api.openreplay.com/ingest/v1/otlp/v1/logs` |
+| Header | `Authorization: Bearer <YOUR_INGEST_KEY>` |
+
+### 为该 Worker 启用
+
+```json title="wrangler.jsonc"
+{
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "destinations": ["openreplay"]
+    }
+  }
+}
+```
+
+```bash
+npx wrangler deploy
+```
+
+</Steps>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

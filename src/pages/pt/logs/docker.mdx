@@ -1,0 +1,89 @@
+---
+title: "Logs do Docker"
+metaTitle: "Envie logs do Docker para o OpenReplay"
+metaDescription: "Execute um contêiner do OpenTelemetry Collector por host. Ele lê os arquivos de log JSON que o Docker grava para cada contêiner."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="docker" />
+
+<LogEndpoint />
+
+## Pré-requisitos
+
+- Um projeto do OpenReplay e uma chave de ingestão. No OpenReplay, abra **Preferences → OpenTelemetry** e crie uma chave; ela é exibida uma única vez.
+- O driver de logging padrão, `json-file`.
+
+## Configuração
+
+<Steps>
+
+### Criar a configuração
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/lib/docker/containers/*/*-json.log
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: container
+        format: docker
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: docker
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Iniciar o coletor
+
+```bash
+docker run -d --name otel-logs --restart unless-stopped --user 0 \
+  -v /var/lib/docker/containers:/var/lib/docker/containers:ro \
+  -v "$PWD/config.yaml":/etc/otelcol-contrib/config.yaml:ro \
+  otel/opentelemetry-collector-contrib
+```
+
+</Steps>
+
+<Aside type="tip" title="Nomes de serviço">
+
+Para distinguir os contêineres, defina `service.name` por contêiner com um processador `transform` ou envie os logs a partir do aplicativo com um SDK.
+
+</Aside>
+
+## Verificação
+
+<LogVerify />
+
+## Solução de problemas
+
+<LogTroubleshooting />

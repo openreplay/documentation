@@ -1,0 +1,64 @@
+---
+title: "Logs OTLP/HTTP"
+metaTitle: "Envoyer les logs OTLP/HTTP vers OpenReplay"
+metaDescription: "Tout ce qui prend en charge OTLP sur HTTP peut envoyer des logs directement : SDK, agents, passerelles et autres collecteurs. Utilisez protobuf ou JSON, avec une compression gzip facultative."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="otlp" />
+
+<LogEndpoint />
+
+## Prérequis
+
+- Un projet OpenReplay et une clé d'ingestion. Dans OpenReplay, ouvrez **Preferences → OpenTelemetry** et créez une clé ; elle n'est affichée qu'une seule fois.
+
+## Configuration
+
+<Steps>
+
+### Faire pointer l'exportateur vers OpenReplay
+
+La plupart des SDK et agents OpenTelemetry lisent ces variables :
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-service
+export OTEL_LOGS_EXPORTER=otlp
+export OTEL_TRACES_EXPORTER=none
+export OTEL_METRICS_EXPORTER=none
+```
+
+### Ou envoyer une requête vous-même
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/v1/logs \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"my-service"}}]},
+       "scopeLogs":[{"logRecords":[{"severityText":"INFO","body":{"stringValue":"hello from OTLP"}}]}]}]}'
+```
+
+</Steps>
+
+<Aside type="caution" title="HTTP uniquement">
+
+OpenReplay accepte OTLP sur HTTP sur le port 443. OTLP sur gRPC n'est pas pris en charge : définissez donc le protocole sur `http/protobuf` ou `http/json`.
+
+</Aside>
+
+## Vérification
+
+<LogVerify />
+
+## Dépannage
+
+<LogTroubleshooting />

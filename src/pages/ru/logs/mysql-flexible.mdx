@@ -1,0 +1,107 @@
+---
+title: "Логи MySQL Flexible Server"
+metaTitle: "Отправка логов MySQL Flexible Server в OpenReplay"
+metaDescription: "Azure отправляет диагностические логи MySQL Flexible Server в Event Hub. OpenTelemetry Collector читает хаб и пересылает записи в OpenReplay."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="mysql-flexible" />
+
+<LogEndpoint />
+
+## Предварительные требования
+
+- Проект OpenReplay и ключ приёма. В OpenReplay откройте **Preferences → OpenTelemetry** и создайте ключ; он показывается один раз.
+- Пространство имён Event Hubs в том же регионе, что и ресурс.
+
+## Настройка
+
+<Steps>
+
+### Создайте Event Hub
+
+```bash
+az eventhubs eventhub create -g my-rg --namespace-name my-ns -n openreplay-logs
+az eventhubs eventhub authorization-rule create -g my-rg --namespace-name my-ns \
+  --eventhub-name openreplay-logs -n collector --rights Listen
+az eventhubs eventhub authorization-rule keys list -g my-rg --namespace-name my-ns \
+  --eventhub-name openreplay-logs -n collector --query primaryConnectionString -o tsv
+```
+
+Сохраните строку подключения, которую выводит последняя команда: она понадобится коллектору.
+
+### Отправьте диагностические логи в хаб
+
+На портале Azure откройте гибкий сервер MySQL, перейдите в **Diagnostic settings → Add diagnostic setting**, отметьте категории логов и выберите **Stream to an event hub**, указав созданный выше хаб. Через CLI:
+
+```bash
+az monitor diagnostic-settings create -n openreplay \
+  --resource <resource-id> \
+  --event-hub openreplay-logs \
+  --event-hub-rule <namespace-authorization-rule-id> \
+  --logs '[{"categoryGroup":"allLogs","enabled":true}]'
+```
+
+### Установите OpenTelemetry Collector
+
+Установите дистрибутив **contrib**, `otelcol-contrib`, из [официальных пакетов](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker или бинарный файл). Он включает все ресиверы, используемые в этих руководствах.
+
+### Настройте коллектор
+
+Вставьте строку подключения из первого шага:
+
+```yaml title="config.yaml"
+receivers:
+  azureeventhub:
+    connection: "Endpoint=sb://my-ns.servicebus.windows.net/;SharedAccessKeyName=collector;SharedAccessKey=<key>;EntityPath=openreplay-logs"
+    format: azure
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: mysql-flexible
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [azureeventhub]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Запустите коллектор
+
+Сохраните конфигурацию как `/etc/otelcol-contrib/config.yaml` и перезапустите службу:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+## Проверка
+
+<LogVerify delayed />
+
+## Устранение неполадок
+
+<LogTroubleshooting />

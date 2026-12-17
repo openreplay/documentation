@@ -1,0 +1,69 @@
+---
+title: "Logs Convex"
+metaTitle: "Envoyer les logs Convex vers OpenReplay"
+metaDescription: "Les flux de logs Convex envoient des webhooks signés en POST. Une petite passerelle les vérifie et transmet les logs de console à l'endpoint JSON d'OpenReplay."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="convex" />
+
+<LogEndpoint />
+
+## Prérequis
+
+- Un projet OpenReplay et une clé d'ingestion. Dans OpenReplay, ouvrez **Preferences → OpenTelemetry** et créez une clé ; elle n'est affichée qu'une seule fois.
+- Un forfait Convex Pro et un endroit où exécuter un service Node.js.
+
+## Configuration
+
+<Steps>
+
+### Exécuter la passerelle
+
+```javascript title="bridge.js"
+const express = require('express');
+const app = express();
+const URL = 'https://api.openreplay.com/ingest/v1/otlp/logs/json';
+const KEY = process.env.OPENREPLAY_INGEST_KEY;
+
+app.post('/convex', express.json({ limit: '5mb' }), async (req, res) => {
+  // verify the x-webhook-signature header with your Convex secret here
+  const events = Array.isArray(req.body) ? req.body : [req.body];
+  const logs = events.filter(e => e.topic === 'console').map(e => ({
+    timestamp: e.timestamp,
+    severity_text: e.log_level,
+    message: e.message,
+    attributes: { 'convex.function': e.function && e.function.path },
+    resources: { 'service.name': 'convex' },
+  }));
+  if (logs.length) {
+    await fetch(URL, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(logs),
+    });
+  }
+  res.sendStatus(200);
+});
+
+app.listen(8080);
+```
+
+### Ajouter le flux de logs
+
+Dans le tableau de bord Convex, ouvrez **Deployment Settings → Integrations**, ajoutez un flux de logs **Webhook** pointant vers `https://<your-bridge-host>/convex` et copiez son secret pour la vérification de la signature.
+
+</Steps>
+
+## Vérification
+
+<LogVerify />
+
+## Dépannage
+
+<LogTroubleshooting />

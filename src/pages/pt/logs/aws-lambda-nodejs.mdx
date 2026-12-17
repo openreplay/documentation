@@ -1,0 +1,78 @@
+---
+title: "Logs do AWS Lambda (Node.js)"
+metaTitle: "Envie logs do AWS Lambda (Node.js) para o OpenReplay"
+metaDescription: "As funções Node.js enviam logs com o SDK de logs do OpenTelemetry empacotado na função. O handler faz o flush do lote antes de retornar, para que nada se perca quando o ambiente de execução é congelado."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="aws-lambda-nodejs" />
+
+<LogEndpoint />
+
+## Pré-requisitos
+
+- Um projeto do OpenReplay e uma chave de ingestão. No OpenReplay, abra **Preferences → OpenTelemetry** e crie uma chave; ela é exibida uma única vez.
+
+## Configuração
+
+<Steps>
+
+### Adicionar os pacotes
+
+```bash
+npm install @opentelemetry/api @opentelemetry/sdk-logs @opentelemetry/resources @opentelemetry/exporter-logs-otlp-proto
+```
+
+### Definir as variáveis de ambiente
+
+Na configuração da função:
+
+```properties
+OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20<YOUR_INGEST_KEY>
+OTEL_SERVICE_NAME=my-function
+```
+
+### Emitir e fazer o flush no handler
+
+```javascript title="index.js"
+const { SeverityNumber } = require('@opentelemetry/api');
+const { LoggerProvider, BatchLogRecordProcessor } = require('@opentelemetry/sdk-logs');
+const { resourceFromAttributes } = require('@opentelemetry/resources');
+const { OTLPLogExporter } = require('@opentelemetry/exporter-logs-otlp-proto');
+
+const provider = new LoggerProvider({
+  resource: resourceFromAttributes({ 'service.name': process.env.OTEL_SERVICE_NAME }),
+  processors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
+});
+const logger = provider.getLogger('my-function');
+
+exports.handler = async (event) => {
+  logger.emit({ severityNumber: SeverityNumber.INFO, severityText: 'INFO', body: 'order received', attributes: { 'order.id': event.id } });
+  await provider.forceFlush();
+  return { statusCode: 200 };
+};
+```
+
+</Steps>
+
+<Aside type="tip" title="Sem alterações no código">
+
+Se preferir coletar a saída simples de `console.log`, siga o guia [Lambda via CloudWatch](/logs/aws-lambda).
+
+</Aside>
+
+## Verificação
+
+<LogVerify />
+
+## Solução de problemas
+
+<LogTroubleshooting />

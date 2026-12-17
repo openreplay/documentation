@@ -1,0 +1,102 @@
+---
+title: "Логи Cloud Storage"
+metaTitle: "Отправка логов Cloud Storage в OpenReplay"
+metaDescription: "Cloud Logging направляет записи Cloud Storage в топик Pub/Sub. OpenTelemetry Collector читает подписку и пересылает их в OpenReplay."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="cloud-storage" />
+
+<LogEndpoint />
+
+## Предварительные требования
+
+- Проект OpenReplay и ключ приёма. В OpenReplay откройте **Preferences → OpenTelemetry** и создайте ключ; он показывается один раз.
+- Логи аудита доступа к данным для Cloud Storage включены в **IAM & Admin → Audit Logs**. По умолчанию они отключены.
+- Сервисный аккаунт для коллектора с ролью `roles/pubsub.subscriber`.
+
+## Настройка
+
+<Steps>
+
+### Создайте топик, подписку и приёмник
+
+```bash
+gcloud pubsub topics create openreplay-logs
+gcloud pubsub subscriptions create openreplay-logs-sub --topic openreplay-logs
+gcloud logging sinks create openreplay-cloud-storage \
+  pubsub.googleapis.com/projects/my-project/topics/openreplay-logs \
+  --log-filter='resource.type="gcs_bucket"'
+```
+
+### Разрешите приёмнику публиковать
+
+Выдайте разрешение на публикацию идентификатору writer identity приёмника, который вывела предыдущая команда:
+
+```bash
+gcloud pubsub topics add-iam-policy-binding openreplay-logs \
+  --member=<writer-identity> --role=roles/pubsub.publisher
+```
+
+### Установите OpenTelemetry Collector
+
+Установите дистрибутив **contrib**, `otelcol-contrib`, из [официальных пакетов](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker или бинарный файл). Он включает все ресиверы, используемые в этих руководствах.
+
+### Настройте коллектор
+
+```yaml title="config.yaml"
+receivers:
+  googlecloudpubsub:
+    project: my-project
+    subscription: projects/my-project/subscriptions/openreplay-logs-sub
+    encoding: cloud_logging
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: cloud-storage
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [googlecloudpubsub]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Запустите коллектор
+
+Сохраните конфигурацию как `/etc/otelcol-contrib/config.yaml` и перезапустите службу:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+## Проверка
+
+<LogVerify delayed />
+
+## Устранение неполадок
+
+<LogTroubleshooting />

@@ -1,0 +1,75 @@
+---
+title: "Logs de Fluent Bit"
+metaTitle: "Enviar logs de Fluent Bit a OpenReplay"
+metaDescription: "Fluent Bit envía los logs directamente a OpenReplay con su salida de OpenTelemetry. No se necesita ningún colector."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="fluent-bit" />
+
+<LogEndpoint />
+
+## Requisitos previos
+
+- Un proyecto de OpenReplay y una clave de ingesta. En OpenReplay, abre **Preferences → OpenTelemetry** y crea una clave; se muestra una sola vez.
+- Fluent Bit 4.0 o posterior.
+
+## Configuración
+
+<Steps>
+
+### Configurar el pipeline
+
+```yaml title="fluent-bit.yaml"
+pipeline:
+  inputs:
+    - name: tail
+      path: /var/log/myapp/*.log
+      processors:
+        logs:
+          - name: opentelemetry_envelope
+          - name: content_modifier
+            context: otel_resource_attributes
+            action: upsert
+            key: service.name
+            value: myapp
+
+  outputs:
+    - name: opentelemetry
+      match: '*'
+      host: api.openreplay.com
+      port: 443
+      tls: on
+      logs_uri: /ingest/v1/otlp/v1/logs
+      header: Authorization Bearer <YOUR_INGEST_KEY>
+      logs_body_key: $log
+      logs_body_key_attributes: true
+```
+
+### Iniciar Fluent Bit
+
+```bash
+fluent-bit -c fluent-bit.yaml
+```
+
+</Steps>
+
+<Aside type="tip" title="Amazon ECS">
+
+La misma salida funciona en un sidecar de FireLens, por lo que las tareas de ECS pueden enviar logs sin CloudWatch.
+
+</Aside>
+
+## Verificar
+
+<LogVerify />
+
+## Solución de problemas
+
+<LogTroubleshooting />

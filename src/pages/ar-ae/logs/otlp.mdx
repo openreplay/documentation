@@ -1,0 +1,64 @@
+---
+title: "سجلات OTLP/HTTP"
+metaTitle: "إرسال سجلات OTLP/HTTP إلى OpenReplay"
+metaDescription: "أي شيء يدعم OTLP عبر HTTP يستطيع إرسال السجلات مباشرةً: حزم SDK والوكلاء والبوابات والمجمِّعات الأخرى. استخدم protobuf أو JSON، مع ضغط gzip اختياريًا."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="otlp" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+
+## الإعداد
+
+<Steps>
+
+### توجيه المصدِّر إلى OpenReplay
+
+تقرأ معظم حزم OpenTelemetry SDK والوكلاء هذه المتغيرات:
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-service
+export OTEL_LOGS_EXPORTER=otlp
+export OTEL_TRACES_EXPORTER=none
+export OTEL_METRICS_EXPORTER=none
+```
+
+### أو إرسال طلب بنفسك
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/v1/logs \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"my-service"}}]},
+       "scopeLogs":[{"logRecords":[{"severityText":"INFO","body":{"stringValue":"hello from OTLP"}}]}]}]}'
+```
+
+</Steps>
+
+<Aside type="caution" title="HTTP فقط">
+
+يقبل OpenReplay بروتوكول OTLP عبر HTTP على المنفذ 443. لا يُدعَم OTLP عبر gRPC، لذا اضبط البروتوكول على `http/protobuf` أو `http/json`.
+
+</Aside>
+
+## التحقق
+
+<LogVerify />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />

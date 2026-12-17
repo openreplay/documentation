@@ -1,0 +1,101 @@
+---
+title: "Cloud Run 日志"
+metaTitle: "将 Cloud Run 日志发送到 OpenReplay"
+metaDescription: "Cloud Logging 将 Cloud Run 的日志条目路由到 Pub/Sub 主题。OpenTelemetry Collector 读取该订阅，并将它们转发到 OpenReplay。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="cloud-run" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+- 供采集器使用的服务账号，并具有 `roles/pubsub.subscriber` 角色。
+
+## 设置
+
+<Steps>
+
+### 创建主题、订阅和 sink
+
+```bash
+gcloud pubsub topics create openreplay-logs
+gcloud pubsub subscriptions create openreplay-logs-sub --topic openreplay-logs
+gcloud logging sinks create openreplay-cloud-run \
+  pubsub.googleapis.com/projects/my-project/topics/openreplay-logs \
+  --log-filter='resource.type="cloud_run_revision"'
+```
+
+### 允许 sink 发布
+
+向 sink 的写入者身份（由上一条命令输出）授予发布权限：
+
+```bash
+gcloud pubsub topics add-iam-policy-binding openreplay-logs \
+  --member=<writer-identity> --role=roles/pubsub.publisher
+```
+
+### 安装 OpenTelemetry Collector
+
+从[官方安装包](https://opentelemetry.io/docs/collector/installation/)（deb、rpm、MSI、Docker 或二进制文件）安装 **contrib** 发行版 `otelcol-contrib`。它包含这些指南中用到的所有接收器。
+
+### 配置采集器
+
+```yaml title="config.yaml"
+receivers:
+  googlecloudpubsub:
+    project: my-project
+    subscription: projects/my-project/subscriptions/openreplay-logs-sub
+    encoding: cloud_logging
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: cloud-run
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [googlecloudpubsub]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### 启动采集器
+
+将配置保存为 `/etc/otelcol-contrib/config.yaml` 并重启服务：
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+## 验证
+
+<LogVerify delayed />
+
+## 故障排查
+
+<LogTroubleshooting />

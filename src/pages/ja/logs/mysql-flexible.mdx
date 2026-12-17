@@ -1,0 +1,107 @@
+---
+title: "MySQL Flexible Server のログ"
+metaTitle: "MySQL Flexible Server のログを OpenReplay に送信する"
+metaDescription: "Azure が MySQL Flexible Server の診断ログを Event Hub に送信します。OpenTelemetry Collector がハブを読み取り、レコードを OpenReplay に転送します。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="mysql-flexible" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+- リソースと同じリージョンにある Event Hubs 名前空間。
+
+## セットアップ
+
+<Steps>
+
+### イベントハブを作成する
+
+```bash
+az eventhubs eventhub create -g my-rg --namespace-name my-ns -n openreplay-logs
+az eventhubs eventhub authorization-rule create -g my-rg --namespace-name my-ns \
+  --eventhub-name openreplay-logs -n collector --rights Listen
+az eventhubs eventhub authorization-rule keys list -g my-rg --namespace-name my-ns \
+  --eventhub-name openreplay-logs -n collector --query primaryConnectionString -o tsv
+```
+
+最後のコマンドが出力する接続文字列を控えておいてください。コレクターで必要になります。
+
+### 診断ログをハブに送信する
+
+Azure ポータルで MySQL フレキシブルサーバー を開き、**Diagnostic settings → Add diagnostic setting** に移動して、ログカテゴリを選択し、上記のハブを指定して **Stream to an event hub** を選びます。CLI の場合:
+
+```bash
+az monitor diagnostic-settings create -n openreplay \
+  --resource <resource-id> \
+  --event-hub openreplay-logs \
+  --event-hub-rule <namespace-authorization-rule-id> \
+  --logs '[{"categoryGroup":"allLogs","enabled":true}]'
+```
+
+### OpenTelemetry Collector をインストールする
+
+[公式パッケージ](https://opentelemetry.io/docs/collector/installation/)（deb、rpm、MSI、Docker、またはバイナリ）から、**contrib** ディストリビューションである `otelcol-contrib` をインストールします。これらのガイドで使用するすべてのレシーバーが含まれています。
+
+### コレクターを設定する
+
+最初の手順の接続文字列を貼り付けます:
+
+```yaml title="config.yaml"
+receivers:
+  azureeventhub:
+    connection: "Endpoint=sb://my-ns.servicebus.windows.net/;SharedAccessKeyName=collector;SharedAccessKey=<key>;EntityPath=openreplay-logs"
+    format: azure
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: mysql-flexible
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [azureeventhub]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### コレクターを起動する
+
+設定を `/etc/otelcol-contrib/config.yaml` として保存し、サービスを再起動します:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+## 動作確認
+
+<LogVerify delayed />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

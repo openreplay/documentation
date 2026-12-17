@@ -1,0 +1,92 @@
+---
+title: "Apache HTTP Server のログ"
+metaTitle: "Apache HTTP Server のログを OpenReplay に送信する"
+metaDescription: "同じホスト上で動作する OpenTelemetry Collector で Apache HTTP Server のログファイルを読み取ります。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="apache" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+- RHEL 系のシステムでは、ログは `/var/log/httpd/` にあります。
+- コレクターの実行ユーザーに対するログファイルの読み取りアクセス権。ほとんどの Linux システムでは、`otelcol-contrib` を `adm` グループに追加します。
+
+## セットアップ
+
+<Steps>
+
+### OpenTelemetry Collector をインストールする
+
+[公式パッケージ](https://opentelemetry.io/docs/collector/installation/)（deb、rpm、MSI、Docker、またはバイナリ）から、**contrib** ディストリビューションである `otelcol-contrib` をインストールします。これらのガイドで使用するすべてのレシーバーが含まれています。
+
+### コレクターを設定する
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/log/apache2/access.log
+      - /var/log/apache2/error.log
+    start_at: end
+    include_file_name: true
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: apache
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### コレクターを起動する
+
+設定を `/etc/otelcol-contrib/config.yaml` として保存し、サービスを再起動します:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**重大度。** OpenReplay は、`level` や `severity` などのフィールド、または行自体に含まれる `ERROR` や `WARN` といったキーワードからレベルを読み取ります。
+
+</Aside>
+
+## 動作確認
+
+<LogVerify />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

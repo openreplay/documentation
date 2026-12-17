@@ -1,0 +1,64 @@
+---
+title: ".NET 日志"
+metaTitle: "将 .NET 日志发送到 OpenReplay"
+metaDescription: "ASP.NET Core 和通用主机应用通过 OpenTelemetry .NET SDK 发送其 ILogger 输出。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="dotnet" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+- .NET 8 或更高版本。
+
+## 设置
+
+<Steps>
+
+### 安装软件包
+
+```bash
+dotnet add package OpenTelemetry.Exporter.OpenTelemetryProtocol
+dotnet add package OpenTelemetry.Extensions.Hosting
+```
+
+### 注册导出器
+
+```csharp title="Program.cs"
+using OpenTelemetry.Exporter;
+using OpenTelemetry.Logs;
+
+builder.Logging.AddOpenTelemetry(options =>
+{
+    options.IncludeFormattedMessage = true;
+    options.IncludeScopes = true;
+    options.AddOtlpExporter(o => o.Protocol = OtlpExportProtocol.HttpProtobuf);
+});
+```
+
+### 设置端点和密钥
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-dotnet-app
+```
+
+</Steps>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

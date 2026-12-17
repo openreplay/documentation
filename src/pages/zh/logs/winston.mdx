@@ -1,0 +1,73 @@
+---
+title: "Winston 日志"
+metaTitle: "将 Winston 日志发送到 OpenReplay"
+metaDescription: "Winston 插桩会将每条 Winston 记录转发给 OpenTelemetry 日志 SDK，再由其发送到 OpenReplay。你的日志记录器调用保持不变。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="winston" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+- Node.js 18 或更高版本。
+
+## 设置
+
+<Steps>
+
+### 安装软件包
+
+```bash
+npm install @opentelemetry/api @opentelemetry/sdk-logs @opentelemetry/resources \
+  @opentelemetry/exporter-logs-otlp-proto @opentelemetry/instrumentation @opentelemetry/instrumentation-winston @opentelemetry/winston-transport
+```
+
+### 创建初始化文件
+
+```javascript title="otel.js"
+const { logs } = require('@opentelemetry/api');
+const { LoggerProvider, BatchLogRecordProcessor } = require('@opentelemetry/sdk-logs');
+const { resourceFromAttributes } = require('@opentelemetry/resources');
+const { OTLPLogExporter } = require('@opentelemetry/exporter-logs-otlp-proto');
+const { registerInstrumentations } = require('@opentelemetry/instrumentation');
+const { WinstonInstrumentation } = require('@opentelemetry/instrumentation-winston');
+
+const provider = new LoggerProvider({
+  resource: resourceFromAttributes({ 'service.name': process.env.OTEL_SERVICE_NAME || 'my-node-app' }),
+  processors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
+});
+logs.setGlobalLoggerProvider(provider);
+registerInstrumentations({ instrumentations: [new WinstonInstrumentation()] });
+
+process.on('SIGTERM', () => provider.shutdown().finally(() => process.exit(0)));
+```
+
+### 设置端点和密钥，然后启动应用
+
+在你的代码之前加载初始化文件，使日志记录器完成插桩：
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-node-app
+node --require ./otel.js app.js
+```
+
+</Steps>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

@@ -1,0 +1,87 @@
+---
+title: "AKS のログ"
+metaTitle: "AKS のログを OpenReplay に送信する"
+metaDescription: "AKS は通常の Kubernetes クラスターと同じように動作します。公式の Helm チャートを使って、OpenTelemetry Collector を DaemonSet としてデプロイします。各ノード上のすべての Pod ログを tail し、Kubernetes メタデータを付加します。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="aks" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+- クラスターへの `kubectl` および `helm` によるアクセス。
+
+## セットアップ
+
+<Steps>
+
+### キーをシークレットに保存する
+
+```bash
+kubectl create namespace otel
+kubectl -n otel create secret generic openreplay-ingest --from-literal=key=<YOUR_INGEST_KEY>
+```
+
+### チャートの値を作成する
+
+```yaml title="values.yaml"
+mode: daemonset
+image:
+  repository: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-k8s
+command:
+  name: otelcol-k8s
+presets:
+  logsCollection:
+    enabled: true
+  kubernetesAttributes:
+    enabled: true
+extraEnvs:
+  - name: OPENREPLAY_INGEST_KEY
+    valueFrom:
+      secretKeyRef:
+        name: openreplay-ingest
+        key: key
+config:
+  exporters:
+    otlphttp/openreplay:
+      logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+      headers:
+        Authorization: "Bearer ${env:OPENREPLAY_INGEST_KEY}"
+      compression: gzip
+  service:
+    pipelines:
+      logs:
+        exporters: [otlphttp/openreplay]
+```
+
+### チャートをインストールする
+
+```bash
+helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
+helm upgrade --install otel-logs open-telemetry/opentelemetry-collector -n otel -f values.yaml
+```
+
+</Steps>
+
+<Aside type="note">
+
+**サービス名。** Pod の `service.name` は `app.kubernetes.io/name` ラベルまたはワークロード名から取得されるため、検索に使いたい名前をこれらのラベルに設定してください。
+
+</Aside>
+
+## 動作確認
+
+<LogVerify />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

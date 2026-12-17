@@ -1,0 +1,101 @@
+---
+title: "Logs App Engine"
+metaTitle: "Envoyer les logs App Engine vers OpenReplay"
+metaDescription: "Cloud Logging achemine les entrées App Engine vers un sujet Pub/Sub. L'OpenTelemetry Collector lit l'abonnement et les transmet à OpenReplay."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="app-engine" />
+
+<LogEndpoint />
+
+## Prérequis
+
+- Un projet OpenReplay et une clé d'ingestion. Dans OpenReplay, ouvrez **Preferences → OpenTelemetry** et créez une clé ; elle n'est affichée qu'une seule fois.
+- Un compte de service pour le collecteur avec `roles/pubsub.subscriber`.
+
+## Configuration
+
+<Steps>
+
+### Créer le sujet, l'abonnement et le sink
+
+```bash
+gcloud pubsub topics create openreplay-logs
+gcloud pubsub subscriptions create openreplay-logs-sub --topic openreplay-logs
+gcloud logging sinks create openreplay-app-engine \
+  pubsub.googleapis.com/projects/my-project/topics/openreplay-logs \
+  --log-filter='resource.type="gae_app"'
+```
+
+### Autoriser le sink à publier
+
+Accordez à l'identité d'écriture du sink, affichée par la commande précédente, l'autorisation de publier :
+
+```bash
+gcloud pubsub topics add-iam-policy-binding openreplay-logs \
+  --member=<writer-identity> --role=roles/pubsub.publisher
+```
+
+### Installer l'OpenTelemetry Collector
+
+Installez la distribution **contrib**, `otelcol-contrib`, à partir des [paquets officiels](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker ou binaire). Elle inclut tous les récepteurs utilisés dans ces guides.
+
+### Configurer le collecteur
+
+```yaml title="config.yaml"
+receivers:
+  googlecloudpubsub:
+    project: my-project
+    subscription: projects/my-project/subscriptions/openreplay-logs-sub
+    encoding: cloud_logging
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: app-engine
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [googlecloudpubsub]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Démarrer le collecteur
+
+Enregistrez la configuration sous `/etc/otelcol-contrib/config.yaml` et redémarrez le service :
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+## Vérification
+
+<LogVerify delayed />
+
+## Dépannage
+
+<LogTroubleshooting />

@@ -1,0 +1,62 @@
+---
+title: "HTTP (JSON) のログ"
+metaTitle: "HTTP (JSON) でログを OpenReplay に送信する"
+metaDescription: "任意の HTTP クライアントを使って、ログをプレーンな JSON として送信します。ツールが OTLP に対応していない場合に使用してください。形式は SigNoz /logs/json と互換性があります。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="http" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+
+## セットアップ
+
+<Steps>
+
+### リクエストを送信する
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/logs/json \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "timestamp": 1764770000,
+    "severity_text": "error",
+    "message": "payment declined",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+    "attributes": {"order.id": "A-1042"},
+    "resources": {"service.name": "payments"}
+  }]'
+```
+
+### フィールドをマッピングする
+
+| フィールド | 説明 |
+| --- | --- |
+| `message` または `body` | ログの行。オブジェクトは構造化ボディとして保存されます。 |
+| `timestamp` | 秒、ミリ秒、マイクロ秒、またはナノ秒単位の Unix 時間、あるいは RFC 3339 形式の文字列。デフォルトはリクエストの到着時刻です。 |
+| `severity_text`、`severity_number` | どちらか一方で十分です。`level` フィールドも使えます。 |
+| `trace_id`、`span_id` | ログをトレースに関連付ける 16 進数の ID。`traceId` と `spanId` も受け付けます。 |
+| `attributes` | このレコードのキーと値のペア。それ以外のトップレベルフィールドはすべて属性になります。 |
+| `resources` | `service.name` など、ソースの属性。 |
+
+ボディには、JSON 配列、単一のオブジェクト、または改行区切りの JSON を指定できます。gzip 圧縮する場合は `Content-Encoding: gzip` を指定します。
+
+</Steps>
+
+## 動作確認
+
+<LogVerify />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

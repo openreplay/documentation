@@ -1,0 +1,81 @@
+---
+title: "Windows Event Log"
+metaTitle: "Windows Event Log an OpenReplay senden"
+metaDescription: "Erfassen Sie Application-, System- und Security-Ereignisse mit dem OpenTelemetry Collector für Windows."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="windows-events" />
+
+<LogEndpoint />
+
+## Voraussetzungen
+
+- Ein OpenReplay-Projekt und ein Ingest-Schlüssel. Öffnen Sie in OpenReplay **Preferences → OpenTelemetry** und erstellen Sie einen Schlüssel; er wird nur einmal angezeigt.
+- Das Windows-MSI von `otelcol-contrib`. Zum Lesen des Security-Logs muss der Dienst als Local System laufen.
+
+## Einrichtung
+
+<Steps>
+
+### OpenTelemetry Collector installieren
+
+Installieren Sie die **contrib**-Distribution, `otelcol-contrib`, aus den [offiziellen Paketen](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker oder Binärdatei). Sie enthält alle Receiver, die in diesen Anleitungen verwendet werden.
+
+### Collector konfigurieren
+
+```yaml title="config.yaml"
+receivers:
+  windowseventlog/application:
+    channel: application
+  windowseventlog/system:
+    channel: system
+  windowseventlog/security:
+    channel: security
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: windows
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [windowseventlog/application, windowseventlog/system, windowseventlog/security]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Dienst neu starten
+
+```powershell
+Restart-Service otelcol-contrib
+```
+
+</Steps>
+
+## Überprüfen
+
+<LogVerify />
+
+## Fehlerbehebung
+
+<LogTroubleshooting />

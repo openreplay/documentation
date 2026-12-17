@@ -1,0 +1,96 @@
+---
+title: "سجلات ECS"
+metaTitle: "إرسال سجلات ECS إلى OpenReplay"
+metaDescription: "يكتب ECS سجلاته في CloudWatch Logs. يستطلع OpenTelemetry Collector مجموعات السجلات هذه ويعيد توجيه الأحداث الجديدة إلى OpenReplay."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="ecs" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+- مشغّل السجلات `awslogs` في تعريفات المهام لديك، لتصل مخرجات الحاويات إلى CloudWatch.
+- بيانات اعتماد AWS للمجمِّع (دور المثيل، أو متغيرات البيئة، أو `~/.aws/credentials`) مع `logs:DescribeLogGroups` و `logs:FilterLogEvents`.
+
+## الإعداد
+
+<Steps>
+
+### تثبيت OpenTelemetry Collector
+
+ثبّت توزيعة **contrib**، أي `otelcol-contrib`، من [الحزم الرسمية](https://opentelemetry.io/docs/collector/installation/) (deb أو rpm أو MSI أو Docker أو ملف ثنائي). تتضمن كل المستقبِلات المستخدمة في هذه الأدلة.
+
+### تكوين المجمِّع
+
+```yaml title="config.yaml"
+receivers:
+  awscloudwatch:
+    region: us-east-1
+    logs:
+      poll_interval: 1m
+      groups:
+        autodiscover:
+          limit: 100
+          prefix: /ecs/
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: ecs
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [awscloudwatch]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+لقراءة مجموعات محددة بدلًا من ذلك، غيّر `autodiscover` إلى `named` وأدرج أسماء مجموعات السجلات.
+
+### تشغيل المجمِّع
+
+احفظ التكوين باسم `/etc/otelcol-contrib/config.yaml` وأعد تشغيل الخدمة:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**التأخير.** يستطلع المجمِّع مرة كل دقيقة، لذا تظهر الأحداث الجديدة في OpenReplay خلال دقيقة إلى دقيقتين.
+
+</Aside>
+
+## التحقق
+
+<LogVerify delayed />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />

@@ -1,7 +1,8 @@
 ---
 /** Context row under a guide's title: which catalogue group it belongs to and which route it uses. */
 import LogIcon from './LogIcon.astro';
-import { LOG_CATEGORIES, LOG_ROUTES, LOG_SOURCES } from './sources';
+import { getLogsUI } from './i18n';
+import { LOG_SOURCES } from './sources';
 
 export interface Props {
 	id: string;
@@ -9,15 +10,14 @@ export interface Props {
 
 const source = LOG_SOURCES.find((s) => s.id === Astro.props.id);
 if (!source) throw new Error(`Unknown log source "${Astro.props.id}"`);
-const category = LOG_CATEGORIES.find((c) => c.id === source.cat)!;
-const route = LOG_ROUTES[source.route];
+const { ui, href } = getLogsUI(Astro.url.pathname);
 ---
 
 <div class="or-logsrc">
 	<LogIcon source={source} size="lg" />
 	<div class="or-logsrc-tx">
-		<a href={`/logs#${category.id}`}>{category.title}</a>
-		<span>Sends through the {route.title}</span>
+		<a href={href(`/logs#${source.cat}`)}>{ui.categories[source.cat]}</a>
+		<span>{ui.sourceVia[source.route]}</span>
 	</div>
 </div>
 

@@ -1,0 +1,91 @@
+---
+title: "MySQL 日志"
+metaTitle: "将 MySQL 日志发送到 OpenReplay"
+metaDescription: "使用运行在同一主机上的 OpenTelemetry Collector 读取 MySQL 日志文件。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="mysql" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+- 采集器用户对日志文件的读取权限。在大多数 Linux 系统上，将 `otelcol-contrib` 加入 `adm` 组即可。
+
+## 设置
+
+<Steps>
+
+### 安装 OpenTelemetry Collector
+
+从[官方安装包](https://opentelemetry.io/docs/collector/installation/)（deb、rpm、MSI、Docker 或二进制文件）安装 **contrib** 发行版 `otelcol-contrib`。它包含这些指南中用到的所有接收器。
+
+### 配置采集器
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/log/mysql/error.log
+      - /var/log/mysql/mysql-slow.log
+    start_at: end
+    include_file_name: true
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: mysql
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### 启动采集器
+
+将配置保存为 `/etc/otelcol-contrib/config.yaml` 并重启服务：
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**严重级别**：OpenReplay 会从 `level` 或 `severity` 等字段中读取级别，或从日志行本身的 `ERROR`、`WARN` 等关键字中读取。
+
+</Aside>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

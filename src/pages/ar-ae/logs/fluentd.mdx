@@ -1,0 +1,72 @@
+---
+title: "سجلات Fluentd"
+metaTitle: "إرسال سجلات Fluentd إلى OpenReplay"
+metaDescription: "يعيد Fluentd توجيه الإدخالات إلى نقطة نهاية JSON الخاصة بـ OpenReplay عبر مخرج HTTP المدمج فيه."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="fluentd" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+
+## الإعداد
+
+<Steps>
+
+### إضافة المخرج
+
+```xml title="fluent.conf"
+<filter **>
+  @type record_transformer
+  enable_ruby true
+  <record>
+    resources ${{"service.name" => "myapp"}}
+  </record>
+</filter>
+
+<match **>
+  @type http
+  endpoint https://api.openreplay.com/ingest/v1/otlp/logs/json
+  headers {"Authorization": "Bearer <YOUR_INGEST_KEY>"}
+  content_type application/json
+  json_array true
+  <format>
+    @type json
+  </format>
+  <buffer>
+    flush_interval 2s
+  </buffer>
+</match>
+```
+
+### إعادة تحميل Fluentd
+
+```bash
+sudo systemctl reload fluentd
+```
+
+</Steps>
+
+<Aside type="note">
+
+**أسماء الحقول.** تحمل إدخالات Fluentd السطر عادةً في `message` أو `log`. أما الإدخالات التي لا تحتوي على حقل `message` فتحتفظ بالإدخال كاملًا على هيئة سمات.
+
+</Aside>
+
+## التحقق
+
+<LogVerify />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />

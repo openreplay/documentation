@@ -1,0 +1,87 @@
+---
+title: "Logs do Kubernetes"
+metaTitle: "Envie logs do Kubernetes para o OpenReplay"
+metaDescription: "Implante o OpenTelemetry Collector como um DaemonSet com o Helm chart oficial. Ele lê continuamente os logs de todos os pods em cada nó e adiciona metadados do Kubernetes."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="kubernetes" />
+
+<LogEndpoint />
+
+## Pré-requisitos
+
+- Um projeto do OpenReplay e uma chave de ingestão. No OpenReplay, abra **Preferences → OpenTelemetry** e crie uma chave; ela é exibida uma única vez.
+- Acesso ao cluster com `kubectl` e `helm`.
+
+## Configuração
+
+<Steps>
+
+### Armazenar a chave em um secret
+
+```bash
+kubectl create namespace otel
+kubectl -n otel create secret generic openreplay-ingest --from-literal=key=<YOUR_INGEST_KEY>
+```
+
+### Criar os valores do chart
+
+```yaml title="values.yaml"
+mode: daemonset
+image:
+  repository: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-k8s
+command:
+  name: otelcol-k8s
+presets:
+  logsCollection:
+    enabled: true
+  kubernetesAttributes:
+    enabled: true
+extraEnvs:
+  - name: OPENREPLAY_INGEST_KEY
+    valueFrom:
+      secretKeyRef:
+        name: openreplay-ingest
+        key: key
+config:
+  exporters:
+    otlphttp/openreplay:
+      logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+      headers:
+        Authorization: "Bearer ${env:OPENREPLAY_INGEST_KEY}"
+      compression: gzip
+  service:
+    pipelines:
+      logs:
+        exporters: [otlphttp/openreplay]
+```
+
+### Instalar o chart
+
+```bash
+helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
+helm upgrade --install otel-logs open-telemetry/opentelemetry-collector -n otel -f values.yaml
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Nome do serviço.** Os pods recebem `service.name` do label `app.kubernetes.io/name` ou do nome do workload, então defina esses labels com os nomes pelos quais você quer pesquisar.
+
+</Aside>
+
+## Verificação
+
+<LogVerify />
+
+## Solução de problemas
+
+<LogTroubleshooting />

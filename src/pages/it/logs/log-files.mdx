@@ -1,0 +1,90 @@
+---
+title: "File di log"
+metaTitle: "Inviare i file di log a OpenReplay"
+metaDescription: "Leggi in continuo qualsiasi file di log con l'OpenTelemetry Collector in esecuzione sullo stesso host."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="log-files" />
+
+<LogEndpoint />
+
+## Prerequisiti
+
+- Un progetto OpenReplay e una chiave di ingest. In OpenReplay, apri **Preferences → OpenTelemetry** e crea una chiave; viene mostrata una sola volta.
+- Accesso in lettura ai file di log per l'utente del collector. Sulla maggior parte dei sistemi Linux, aggiungi `otelcol-contrib` al gruppo `adm`.
+
+## Configurazione
+
+<Steps>
+
+### Installa l'OpenTelemetry Collector
+
+Installa la distribuzione **contrib**, `otelcol-contrib`, dai [pacchetti ufficiali](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker o binario). Include tutti i receiver usati in queste guide.
+
+### Configura il collector
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/log/myapp/*.log
+    start_at: end
+    include_file_name: true
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: myapp
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Avvia il collector
+
+Salva la configurazione come `/etc/otelcol-contrib/config.yaml` e riavvia il servizio:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Gravità.** OpenReplay legge il livello da campi come `level` o `severity`, oppure da parole chiave come `ERROR` e `WARN` presenti nella riga stessa.
+
+</Aside>
+
+## Verifica
+
+<LogVerify />
+
+## Risoluzione dei problemi
+
+<LogTroubleshooting />

@@ -1,0 +1,96 @@
+---
+title: "Logs MSK"
+metaTitle: "Envoyer les logs MSK vers OpenReplay"
+metaDescription: "MSK écrit ses logs dans CloudWatch Logs. L'OpenTelemetry Collector interroge ces groupes de logs et transmet les nouveaux événements à OpenReplay."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="msk" />
+
+<LogEndpoint />
+
+## Prérequis
+
+- Un projet OpenReplay et une clé d'ingestion. Dans OpenReplay, ouvrez **Preferences → OpenTelemetry** et créez une clé ; elle n'est affichée qu'une seule fois.
+- La livraison des logs des brokers vers CloudWatch Logs, avec ce préfixe de groupe de logs.
+- Des identifiants AWS pour le collecteur (rôle d'instance, environnement ou `~/.aws/credentials`) avec `logs:DescribeLogGroups` et `logs:FilterLogEvents`.
+
+## Configuration
+
+<Steps>
+
+### Installer l'OpenTelemetry Collector
+
+Installez la distribution **contrib**, `otelcol-contrib`, à partir des [paquets officiels](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker ou binaire). Elle inclut tous les récepteurs utilisés dans ces guides.
+
+### Configurer le collecteur
+
+```yaml title="config.yaml"
+receivers:
+  awscloudwatch:
+    region: us-east-1
+    logs:
+      poll_interval: 1m
+      groups:
+        autodiscover:
+          limit: 100
+          prefix: /aws/msk/
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: msk
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [awscloudwatch]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+Pour lire plutôt des groupes précis, remplacez `autodiscover` par `named` et indiquez les noms des groupes de logs.
+
+### Démarrer le collecteur
+
+Enregistrez la configuration sous `/etc/otelcol-contrib/config.yaml` et redémarrez le service :
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Délai.** Le collecteur interroge une fois par minute ; les nouveaux événements apparaissent donc dans OpenReplay en une à deux minutes.
+
+</Aside>
+
+## Vérification
+
+<LogVerify delayed />
+
+## Dépannage
+
+<LogTroubleshooting />

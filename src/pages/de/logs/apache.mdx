@@ -1,0 +1,92 @@
+---
+title: "Logs aus Apache HTTP Server"
+metaTitle: "Logs aus Apache HTTP Server an OpenReplay senden"
+metaDescription: "Lesen Sie die Log-Dateien von Apache HTTP Server mit dem OpenTelemetry Collector, der auf demselben Host läuft."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="apache" />
+
+<LogEndpoint />
+
+## Voraussetzungen
+
+- Ein OpenReplay-Projekt und ein Ingest-Schlüssel. Öffnen Sie in OpenReplay **Preferences → OpenTelemetry** und erstellen Sie einen Schlüssel; er wird nur einmal angezeigt.
+- Auf RHEL-basierten Systemen liegen die Logs unter `/var/log/httpd/`.
+- Lesezugriff auf die Log-Dateien für den Collector-Benutzer. Fügen Sie auf den meisten Linux-Systemen `otelcol-contrib` zur Gruppe `adm` hinzu.
+
+## Einrichtung
+
+<Steps>
+
+### OpenTelemetry Collector installieren
+
+Installieren Sie die **contrib**-Distribution, `otelcol-contrib`, aus den [offiziellen Paketen](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker oder Binärdatei). Sie enthält alle Receiver, die in diesen Anleitungen verwendet werden.
+
+### Collector konfigurieren
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/log/apache2/access.log
+      - /var/log/apache2/error.log
+    start_at: end
+    include_file_name: true
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: apache
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Collector starten
+
+Speichern Sie die Konfiguration als `/etc/otelcol-contrib/config.yaml` und starten Sie den Dienst neu:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Schweregrad.** OpenReplay liest den Level aus Feldern wie `level` oder `severity` oder aus Schlüsselwörtern wie `ERROR` und `WARN` in der Zeile selbst.
+
+</Aside>
+
+## Überprüfen
+
+<LogVerify />
+
+## Fehlerbehebung
+
+<LogTroubleshooting />

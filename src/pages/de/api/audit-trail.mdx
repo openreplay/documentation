@@ -1,0 +1,182 @@
+---
+title: "Audit Trail"
+metaTitle: "Audit Trail"
+metaDescription: "So rufen Sie den Audit-Trail der Aktionen ab, die Ihre Teammitglieder in OpenReplay ausführen."
+---
+import Aside from '~/components/Aside.astro'
+
+<Aside type="note">
+Nur in der Enterprise Edition (EE) verfügbar.
+</Aside>
+
+Der Audit-Trail zeichnet die Aktionen auf, die Ihre Teammitglieder in OpenReplay ausführen, etwa das Öffnen eines Session Replays, das Ändern von Projekteinstellungen, das Einladen eines Mitglieds oder das Bearbeiten einer Rolle. Jeder Eintrag gibt an, wer die Aktion ausgeführt hat, wann dies geschah, welcher Endpunkt aufgerufen wurde und welchen Status er zurückgegeben hat. Aufrufe mit dem Organization API Key, einschließlich Aufrufen dieser API, werden ebenfalls aufgezeichnet, jedoch ohne Teammitglied. Sie erscheinen im Audit-Trail der Organisation, und Aufrufe von Endpunkten eines Projekts (solche mit dem Projektschlüssel in der URL) erscheinen zusätzlich im Audit-Trail dieses Projekts.
+
+Die beiden folgenden Endpunkte geben die Einträge standardmäßig mit den neuesten zuerst zurück, lassen sich mit `userId` auf ein Teammitglied eingrenzen und sind paginiert.
+
+## Audit-Trail der Organisation abrufen
+
+Gibt alle Einträge der Organisation zurück, der der API-Schlüssel gehört: Aktionen in allen Projekten sowie Aktionen auf Organisationsebene, die zu keinem Projekt gehören (Mitglieder, Rollen, Webhooks, Rotation des API-Schlüssels, Kontoeinstellungen).
+
+### Methode
+
+`GET`
+
+### URL
+
+`/public/trails`
+
+### Parameter
+
+| Name | Typ | Beschreibung |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| userId | integer | Nur Einträge dieses Teammitglieds (optional, URL-Query-Parameter). Dies ist die in jedem Eintrag zurückgegebene OpenReplay-Benutzer-ID, kein Wert von `tracker.setUserID` |
+| startDate | epoch (ms) | Beginn des Zeitfensters (optional, Standard: vor 7 Tagen) |
+| endDate | epoch (ms) | Ende des Zeitfensters (optional, Standard: in 1 Tag). Darf nicht vor `startDate` liegen |
+| limit | integer | Seitengröße, 1-10000 (optional, Standard: 200) |
+| page | integer | Seitennummer, beginnt bei 1 (optional, Standard: 1) |
+| order | string | `asc` oder `desc` nach `createdAt` (optional, Standard: `desc`) |
+
+### Anfrage-Header
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### Statuscodes
+
+`200`: Antwort wird als JSON im Body gesendet  
+`400`: Ungültiger Query-Parameter (nicht numerischer oder negativer Wert, `userId` gleich 0, `limit` oder `page` außerhalb des zulässigen Bereichs, `startDate` nach `endDate`, unbekannter Wert für `order`)  
+`401`: Fehlender oder ungültiger API-Schlüssel
+
+### Beispielanfrage
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/trails?userId=42&startDate=1733011200000&endDate=1733616000000&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### Beispielantwort
+
+`total` ist die Anzahl der passenden Einträge über alle Seiten hinweg.
+
+```json
+{
+  "data": {
+    "total": 2,
+    "trails": [
+      {
+        "createdAt": 1733500812345,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "delete_member",
+        "method": "DELETE",
+        "pathFormat": "/client/members/{memberId}",
+        "endpoint": "/client/members/17",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      },
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## Audit-Trail eines Projekts abrufen
+
+Gibt nur die Einträge eines Projekts zurück. Aktionen auf Organisationsebene sind nicht enthalten; verwenden Sie dafür [den Audit-Trail der Organisation](#retrieve-the-organizations-audit-trail).
+
+<Aside type="caution">
+Einträge werden ab v2.0.0 ihrem Projekt zugeordnet. Einträge, die vor dem Upgrade aufgezeichnet wurden, gibt nur der Audit-Trail der Organisation zurück.
+</Aside>
+
+### Methode
+
+`GET`
+
+### URL
+
+`/public/:projectKey/trails`
+
+### Parameter
+
+| Name | Typ | Beschreibung |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| projectKey | string | Der Projektschlüssel (erforderlich) |
+| userId | integer | Nur Einträge dieses Teammitglieds (optional, URL-Query-Parameter). Dies ist die in jedem Eintrag zurückgegebene OpenReplay-Benutzer-ID, kein Wert von `tracker.setUserID` |
+| startDate | epoch (ms) | Beginn des Zeitfensters (optional, Standard: vor 7 Tagen) |
+| endDate | epoch (ms) | Ende des Zeitfensters (optional, Standard: in 1 Tag). Darf nicht vor `startDate` liegen |
+| limit | integer | Seitengröße, 1-10000 (optional, Standard: 200) |
+| page | integer | Seitennummer, beginnt bei 1 (optional, Standard: 1) |
+| order | string | `asc` oder `desc` nach `createdAt` (optional, Standard: `desc`) |
+
+### Anfrage-Header
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### Statuscodes
+
+`200`: Antwort wird als JSON im Body gesendet  
+`400`: Ungültiger Query-Parameter (nicht numerischer oder negativer Wert, `userId` gleich 0, `limit` oder `page` außerhalb des zulässigen Bereichs, `startDate` nach `endDate`, unbekannter Wert für `order`)  
+`401`: Fehlender oder ungültiger API-Schlüssel, oder der Projektschlüssel gehört nicht zu Ihrer Organisation
+
+### Beispielanfrage
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/3sWXSsqHgSKnE87YkNJK/trails?userId=42&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### Beispielantwort
+
+```json
+{
+  "data": {
+    "total": 1,
+    "trails": [
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## Antwortfelder
+
+| Name | Typ | Beschreibung |
+|------------|------------|--------------------------------------------------------------------------------------|
+| createdAt | epoch (ms) | Zeitpunkt der Aktion |
+| userId | integer | Das Teammitglied, das die Aktion ausgeführt hat; `null` bei Aufrufen mit dem API-Schlüssel |
+| email | string | Die E-Mail-Adresse des Teammitglieds; `null` bei Aufrufen mit dem API-Schlüssel |
+| username | string | Der Name des Teammitglieds; `null` bei Aufrufen mit dem API-Schlüssel |
+| action | string | Der Name der Aktion, z. B. `get_session_replay`, `edit_gdpr`, `delete_member` |
+| method | string | HTTP-Methode des Aufrufs |
+| pathFormat | string | Routenvorlage, die aufgerufen wurde |
+| endpoint | string | Tatsächlich aufgerufener Pfad |
+| parameters | object | Query-String-Parameter des Aufrufs. Sensible Werte werden durch `"HIDDEN"` ersetzt |
+| payload | object | Request-Body des Aufrufs; `null`, wenn es keinen gab. Sensible Werte werden durch `"HIDDEN"` ersetzt |
+| status | integer | HTTP-Statuscode, den der Aufruf zurückgegeben hat |

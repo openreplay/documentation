@@ -1,0 +1,81 @@
+---
+title: "Logs do Windows Event Log"
+metaTitle: "Envie logs do Windows Event Log para o OpenReplay"
+metaDescription: "Colete eventos de Application, System e Security com o OpenTelemetry Collector para Windows."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="windows-events" />
+
+<LogEndpoint />
+
+## Pré-requisitos
+
+- Um projeto do OpenReplay e uma chave de ingestão. No OpenReplay, abra **Preferences → OpenTelemetry** e crie uma chave; ela é exibida uma única vez.
+- O MSI para Windows do `otelcol-contrib`. A leitura do log Security exige que o serviço seja executado como Local System.
+
+## Configuração
+
+<Steps>
+
+### Instalar o OpenTelemetry Collector
+
+Instale a distribuição **contrib**, `otelcol-contrib`, a partir dos [pacotes oficiais](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker ou binário). Ela inclui todos os receptores usados nestes guias.
+
+### Configurar o coletor
+
+```yaml title="config.yaml"
+receivers:
+  windowseventlog/application:
+    channel: application
+  windowseventlog/system:
+    channel: system
+  windowseventlog/security:
+    channel: security
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: windows
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [windowseventlog/application, windowseventlog/system, windowseventlog/security]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Reiniciar o serviço
+
+```powershell
+Restart-Service otelcol-contrib
+```
+
+</Steps>
+
+## Verificação
+
+<LogVerify />
+
+## Solução de problemas
+
+<LogTroubleshooting />

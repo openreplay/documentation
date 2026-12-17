@@ -1,0 +1,61 @@
+---
+title: "سجلات Cloudflare Workers"
+metaTitle: "إرسال سجلات Cloudflare Workers إلى OpenReplay"
+metaDescription: "تصدّر Workers Observability سجلات Worker عبر OTLP إلى أي نقطة نهاية، من دون أي تغييرات في الكود."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="cloudflare" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+- Worker منشور باستخدام Wrangler.
+
+## الإعداد
+
+<Steps>
+
+### إضافة وجهة
+
+في لوحة تحكم Cloudflare، افتح **Observability → Destinations** وأضف وجهة من النوع **Logs**:
+
+| الإعداد | القيمة |
+| --- | --- |
+| Destination name | `openreplay` |
+| Endpoint | `https://api.openreplay.com/ingest/v1/otlp/v1/logs` |
+| Header | `Authorization: Bearer <YOUR_INGEST_KEY>` |
+
+### تفعيل الوجهة في الـ Worker
+
+```json title="wrangler.jsonc"
+{
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "destinations": ["openreplay"]
+    }
+  }
+}
+```
+
+```bash
+npx wrangler deploy
+```
+
+</Steps>
+
+## التحقق
+
+<LogVerify />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />

@@ -1,0 +1,55 @@
+---
+title: "DBOS 日志"
+metaTitle: "将 DBOS 日志发送到 OpenReplay"
+metaDescription: "在配置中启用 OTLP 后，DBOS 会通过 OTLP/HTTP 导出日志。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="dbos" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+
+## 设置
+
+<Steps>
+
+### 安装带 OpenTelemetry 支持的版本
+
+```bash
+pip install "dbos[otel]"
+```
+
+### 启用 OTLP 导出
+
+```python title="main.py"
+from dbos import DBOS
+
+DBOS(config={
+    "name": "my-dbos-app",
+    "enable_otlp": True,
+    "otlp_logs_endpoints": ["https://api.openreplay.com/ingest/v1/otlp/v1/logs"],
+})
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+```
+
+</Steps>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

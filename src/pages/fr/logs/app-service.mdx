@@ -1,0 +1,107 @@
+---
+title: "Logs App Service"
+metaTitle: "Envoyer les logs App Service vers OpenReplay"
+metaDescription: "Azure envoie les logs de diagnostic App Service vers un Event Hub. L'OpenTelemetry Collector lit le hub et transmet les enregistrements à OpenReplay."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="app-service" />
+
+<LogEndpoint />
+
+## Prérequis
+
+- Un projet OpenReplay et une clé d'ingestion. Dans OpenReplay, ouvrez **Preferences → OpenTelemetry** et créez une clé ; elle n'est affichée qu'une seule fois.
+- Un espace de noms Event Hubs dans la même région que la ressource.
+
+## Configuration
+
+<Steps>
+
+### Créer l'event hub
+
+```bash
+az eventhubs eventhub create -g my-rg --namespace-name my-ns -n openreplay-logs
+az eventhubs eventhub authorization-rule create -g my-rg --namespace-name my-ns \
+  --eventhub-name openreplay-logs -n collector --rights Listen
+az eventhubs eventhub authorization-rule keys list -g my-rg --namespace-name my-ns \
+  --eventhub-name openreplay-logs -n collector --query primaryConnectionString -o tsv
+```
+
+Conservez la chaîne de connexion affichée par la dernière commande ; le collecteur en a besoin.
+
+### Envoyer les logs de diagnostic vers le hub
+
+Dans le portail Azure, ouvrez l'application App Service, accédez à **Diagnostic settings → Add diagnostic setting**, sélectionnez les catégories de logs et choisissez **Stream to an event hub** avec le hub ci-dessus. Avec la CLI :
+
+```bash
+az monitor diagnostic-settings create -n openreplay \
+  --resource <resource-id> \
+  --event-hub openreplay-logs \
+  --event-hub-rule <namespace-authorization-rule-id> \
+  --logs '[{"categoryGroup":"allLogs","enabled":true}]'
+```
+
+### Installer l'OpenTelemetry Collector
+
+Installez la distribution **contrib**, `otelcol-contrib`, à partir des [paquets officiels](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker ou binaire). Elle inclut tous les récepteurs utilisés dans ces guides.
+
+### Configurer le collecteur
+
+Collez la chaîne de connexion obtenue à la première étape :
+
+```yaml title="config.yaml"
+receivers:
+  azureeventhub:
+    connection: "Endpoint=sb://my-ns.servicebus.windows.net/;SharedAccessKeyName=collector;SharedAccessKey=<key>;EntityPath=openreplay-logs"
+    format: azure
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: app-service
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [azureeventhub]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Démarrer le collecteur
+
+Enregistrez la configuration sous `/etc/otelcol-contrib/config.yaml` et redémarrez le service :
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+## Vérification
+
+<LogVerify delayed />
+
+## Dépannage
+
+<LogTroubleshooting />

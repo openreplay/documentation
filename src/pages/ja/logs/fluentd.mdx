@@ -1,0 +1,72 @@
+---
+title: "Fluentd のログ"
+metaTitle: "Fluentd のログを OpenReplay に送信する"
+metaDescription: "Fluentd は、組み込みの HTTP 出力を使ってレコードを OpenReplay の JSON エンドポイントに転送します。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="fluentd" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+
+## セットアップ
+
+<Steps>
+
+### 出力を追加する
+
+```xml title="fluent.conf"
+<filter **>
+  @type record_transformer
+  enable_ruby true
+  <record>
+    resources ${{"service.name" => "myapp"}}
+  </record>
+</filter>
+
+<match **>
+  @type http
+  endpoint https://api.openreplay.com/ingest/v1/otlp/logs/json
+  headers {"Authorization": "Bearer <YOUR_INGEST_KEY>"}
+  content_type application/json
+  json_array true
+  <format>
+    @type json
+  </format>
+  <buffer>
+    flush_interval 2s
+  </buffer>
+</match>
+```
+
+### Fluentd をリロードする
+
+```bash
+sudo systemctl reload fluentd
+```
+
+</Steps>
+
+<Aside type="note">
+
+**フィールド名。** Fluentd のレコードは通常、ログの行を `message` または `log` に保持しています。`message` フィールドのないレコードは、レコード全体が属性として保持されます。
+
+</Aside>
+
+## 動作確認
+
+<LogVerify />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

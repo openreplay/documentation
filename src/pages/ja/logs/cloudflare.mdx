@@ -1,0 +1,61 @@
+---
+title: "Cloudflare Workers のログ"
+metaTitle: "Cloudflare Workers のログを OpenReplay に送信する"
+metaDescription: "Workers Observability は、コードを変更することなく、Worker のログを OTLP で任意のエンドポイントにエクスポートします。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="cloudflare" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+- Wrangler でデプロイした Worker。
+
+## セットアップ
+
+<Steps>
+
+### 送信先を追加する
+
+Cloudflare ダッシュボードで **Observability → Destinations** を開き、タイプが **Logs** の送信先を追加します:
+
+| 設定 | 値 |
+| --- | --- |
+| Destination name | `openreplay` |
+| Endpoint | `https://api.openreplay.com/ingest/v1/otlp/v1/logs` |
+| Header | `Authorization: Bearer <YOUR_INGEST_KEY>` |
+
+### Worker で有効にする
+
+```json title="wrangler.jsonc"
+{
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "destinations": ["openreplay"]
+    }
+  }
+}
+```
+
+```bash
+npx wrangler deploy
+```
+
+</Steps>
+
+## 動作確認
+
+<LogVerify />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

@@ -1,0 +1,53 @@
+---
+title: "Логи Hasura"
+metaTitle: "Отправка логов Hasura в OpenReplay"
+metaDescription: "Hasura Cloud и Enterprise экспортируют логи по OTLP/HTTP."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="hasura" />
+
+<LogEndpoint />
+
+## Предварительные требования
+
+- Проект OpenReplay и ключ приёма. В OpenReplay откройте **Preferences → OpenTelemetry** и создайте ключ; он показывается один раз.
+- Hasura Cloud либо Hasura Enterprise v2.35 или новее на собственном хостинге.
+
+## Настройка
+
+<Steps>
+
+### Настройте экспортёр
+
+В консоли откройте **Settings → OpenTelemetry Exporter** или добавьте приведённые ниже метаданные и примените их командой `hasura metadata apply`:
+
+```yaml title="metadata/opentelemetry.yaml"
+status: enabled
+data_types:
+  - logs
+exporter_otlp:
+  otlp_logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+  protocol: http/protobuf
+  headers:
+    - name: Authorization
+      value: Bearer <YOUR_INGEST_KEY>
+  resource_attributes:
+    - name: service.name
+      value: hasura
+```
+
+</Steps>
+
+## Проверка
+
+<LogVerify />
+
+## Устранение неполадок
+
+<LogTroubleshooting />

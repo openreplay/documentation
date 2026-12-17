@@ -1,0 +1,182 @@
+---
+title: "Audit Trail"
+metaTitle: "Audit Trail"
+metaDescription: "팀원이 OpenReplay에서 수행한 작업의 감사 추적을 조회하는 방법."
+---
+import Aside from '~/components/Aside.astro'
+
+<Aside type="note">
+Enterprise Edition(EE)에서만 사용할 수 있습니다.
+</Aside>
+
+감사 추적은 세션 리플레이 열기, 프로젝트 설정 변경, 팀원 초대, 역할 편집 등 팀원이 OpenReplay에서 수행하는 작업을 기록합니다. 각 항목에는 누가 언제 수행했는지, 어떤 엔드포인트가 호출되었는지, 어떤 상태가 반환되었는지가 담겨 있습니다. 조직 API 키로 수행한 호출도 이 API에 대한 호출을 포함하여 팀원 정보 없이 기록됩니다. 이러한 호출은 조직의 감사 추적에 표시되며, 프로젝트의 엔드포인트(URL에 프로젝트 키가 포함된 엔드포인트)에 대한 호출은 해당 프로젝트의 감사 추적에도 표시됩니다.
+
+아래의 두 엔드포인트는 모두 기본적으로 최신 항목부터 반환하고, `userId`로 특정 팀원의 항목만 조회하도록 범위를 좁힐 수 있으며, 결과는 페이지네이션됩니다.
+
+## 조직의 감사 추적 조회
+
+API 키를 소유한 조직의 모든 항목을 반환합니다. 여기에는 모든 프로젝트의 작업과 어떤 프로젝트에도 속하지 않는 조직 수준의 작업(팀원, 역할, 웹훅, API 키 교체, 계정 설정)이 포함됩니다.
+
+### 메서드
+
+`GET`
+
+### URL
+
+`/public/trails`
+
+### 매개변수
+
+| 이름 | 유형 | 설명 |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| userId | integer | 이 팀원의 항목만 반환(선택 사항, URL 쿼리 매개변수). 각 항목에 반환되는 OpenReplay 사용자 ID이며, `tracker.setUserID` 값이 아닙니다 |
+| startDate | epoch (ms) | 시간 범위의 시작(선택 사항, 기본값: 7일 전) |
+| endDate | epoch (ms) | 시간 범위의 끝(선택 사항, 기본값: 현재로부터 1일 후). `startDate`보다 이전일 수 없습니다 |
+| limit | integer | 페이지 크기, 1-10000(선택 사항, 기본값: 200) |
+| page | integer | 페이지 번호, 1부터 시작(선택 사항, 기본값: 1) |
+| order | string | `createdAt` 기준 `asc` 또는 `desc`(선택 사항, 기본값: `desc`) |
+
+### 요청 헤더
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### 상태 코드
+
+`200`: 응답이 본문에 JSON으로 전송됩니다  
+`400`: 잘못된 쿼리 매개변수(숫자가 아니거나 음수인 값, 0인 `userId`, 범위를 벗어난 `limit` 또는 `page`, `endDate`보다 이후인 `startDate`, 알 수 없는 `order`)  
+`401`: API 키가 없거나 잘못됨
+
+### 요청 예시
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/trails?userId=42&startDate=1733011200000&endDate=1733616000000&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### 응답 예시
+
+`total`은 모든 페이지에 걸쳐 조건과 일치하는 항목의 수입니다.
+
+```json
+{
+  "data": {
+    "total": 2,
+    "trails": [
+      {
+        "createdAt": 1733500812345,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "delete_member",
+        "method": "DELETE",
+        "pathFormat": "/client/members/{memberId}",
+        "endpoint": "/client/members/17",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      },
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## 프로젝트의 감사 추적 조회
+
+한 프로젝트의 항목만 반환합니다. 조직 수준의 작업은 포함되지 않으므로, 이러한 작업은 [조직의 감사 추적](#retrieve-the-organizations-audit-trail)에서 조회하세요.
+
+<Aside type="caution">
+항목은 v2.0.0부터 해당 프로젝트에 연결됩니다. 업그레이드 이전에 기록된 항목은 조직의 감사 추적에서만 반환됩니다.
+</Aside>
+
+### 메서드
+
+`GET`
+
+### URL
+
+`/public/:projectKey/trails`
+
+### 매개변수
+
+| 이름 | 유형 | 설명 |
+|------------|------------|------------------------------------------------------------------------------------------------------|
+| projectKey | string | 프로젝트 키(필수) |
+| userId | integer | 이 팀원의 항목만 반환(선택 사항, URL 쿼리 매개변수). 각 항목에 반환되는 OpenReplay 사용자 ID이며, `tracker.setUserID` 값이 아닙니다 |
+| startDate | epoch (ms) | 시간 범위의 시작(선택 사항, 기본값: 7일 전) |
+| endDate | epoch (ms) | 시간 범위의 끝(선택 사항, 기본값: 현재로부터 1일 후). `startDate`보다 이전일 수 없습니다 |
+| limit | integer | 페이지 크기, 1-10000(선택 사항, 기본값: 200) |
+| page | integer | 페이지 번호, 1부터 시작(선택 사항, 기본값: 1) |
+| order | string | `createdAt` 기준 `asc` 또는 `desc`(선택 사항, 기본값: `desc`) |
+
+### 요청 헤더
+
+`Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}`
+
+### 상태 코드
+
+`200`: 응답이 본문에 JSON으로 전송됩니다  
+`400`: 잘못된 쿼리 매개변수(숫자가 아니거나 음수인 값, 0인 `userId`, 범위를 벗어난 `limit` 또는 `page`, `endDate`보다 이후인 `startDate`, 알 수 없는 `order`)  
+`401`: API 키가 없거나 잘못되었거나, 프로젝트 키가 조직에 속하지 않음
+
+### 요청 예시
+
+```shell
+curl -X GET \
+  '{BASE_URL}/public/3sWXSsqHgSKnE87YkNJK/trails?userId=42&limit=50&page=1' \
+  -H 'Authorization: Bearer {YOUR_ORGANIZATION_API_KEY}'
+```
+
+### 응답 예시
+
+```json
+{
+  "data": {
+    "total": 1,
+    "trails": [
+      {
+        "createdAt": 1733498001000,
+        "userId": 42,
+        "email": "jane@example.com",
+        "username": "Jane Doe",
+        "action": "get_session_replay",
+        "method": "GET",
+        "pathFormat": "/{project}/sessions/{session}/replay",
+        "endpoint": "/7/sessions/6975518573799938/replay",
+        "parameters": {},
+        "payload": null,
+        "status": 200
+      }
+    ]
+  }
+}
+```
+
+## 응답 필드
+
+| 이름 | 유형 | 설명 |
+|------------|------------|--------------------------------------------------------------------------------------|
+| createdAt | epoch (ms) | 작업이 발생한 시점 |
+| userId | integer | 작업을 수행한 팀원. API 키로 수행한 호출의 경우 `null` |
+| email | string | 팀원의 이메일. API 키로 수행한 호출의 경우 `null` |
+| username | string | 팀원의 이름. API 키로 수행한 호출의 경우 `null` |
+| action | string | 작업 이름. 예: `get_session_replay`, `edit_gdpr`, `delete_member` |
+| method | string | 호출의 HTTP 메서드 |
+| pathFormat | string | 호출된 라우트 템플릿 |
+| endpoint | string | 호출된 실제 경로 |
+| parameters | object | 호출의 쿼리 문자열 매개변수. 민감한 값은 `"HIDDEN"`으로 대체됩니다 |
+| payload | object | 호출의 요청 본문. 본문이 없었다면 `null`. 민감한 값은 `"HIDDEN"`으로 대체됩니다 |
+| status | integer | 호출이 반환한 HTTP 상태 코드 |

@@ -1,0 +1,96 @@
+---
+title: "MSK のログ"
+metaTitle: "MSK のログを OpenReplay に送信する"
+metaDescription: "MSK はログを CloudWatch Logs に書き込みます。OpenTelemetry Collector がそれらのロググループをポーリングし、新しいイベントを OpenReplay に転送します。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="msk" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+- CloudWatch Logs へのブローカーログの配信（下記のロググループプレフィックスを使用）。
+- `logs:DescribeLogGroups` と `logs:FilterLogEvents` の権限を持つ、コレクター用の AWS 認証情報（インスタンスロール、環境変数、または `~/.aws/credentials`）。
+
+## セットアップ
+
+<Steps>
+
+### OpenTelemetry Collector をインストールする
+
+[公式パッケージ](https://opentelemetry.io/docs/collector/installation/)（deb、rpm、MSI、Docker、またはバイナリ）から、**contrib** ディストリビューションである `otelcol-contrib` をインストールします。これらのガイドで使用するすべてのレシーバーが含まれています。
+
+### コレクターを設定する
+
+```yaml title="config.yaml"
+receivers:
+  awscloudwatch:
+    region: us-east-1
+    logs:
+      poll_interval: 1m
+      groups:
+        autodiscover:
+          limit: 100
+          prefix: /aws/msk/
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: msk
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [awscloudwatch]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+代わりに特定のグループを読み取るには、`autodiscover` を `named` に置き換え、ロググループ名を列挙します。
+
+### コレクターを起動する
+
+設定を `/etc/otelcol-contrib/config.yaml` として保存し、サービスを再起動します:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**遅延。** コレクターは 1 分に 1 回ポーリングするため、新しいイベントは 1〜2 分以内に OpenReplay に表示されます。
+
+</Aside>
+
+## 動作確認
+
+<LogVerify delayed />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

@@ -1,0 +1,91 @@
+---
+title: "Logs Kubelet"
+metaTitle: "Envoyer les logs Kubelet vers OpenReplay"
+metaDescription: "Lisez les logs du kubelet depuis le journal systemd de chaque nœud avec l'OpenTelemetry Collector."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="kubelet" />
+
+<LogEndpoint />
+
+## Prérequis
+
+- Un projet OpenReplay et une clé d'ingestion. Dans OpenReplay, ouvrez **Preferences → OpenTelemetry** et créez une clé ; elle n'est affichée qu'une seule fois.
+- Le collecteur installé sur le nœud à partir d'un paquet deb ou rpm, afin qu'il puisse exécuter `journalctl`. L'image de conteneur ne l'inclut pas.
+
+## Configuration
+
+<Steps>
+
+### Installer l'OpenTelemetry Collector
+
+Installez la distribution **contrib**, `otelcol-contrib`, à partir des [paquets officiels](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker ou binaire). Elle inclut tous les récepteurs utilisés dans ces guides.
+
+### Configurer le collecteur
+
+```yaml title="config.yaml"
+receivers:
+  journald:
+    directory: /var/log/journal
+    units:
+      - kubelet.service
+      - containerd.service
+    priority: info
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: kubelet
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [journald]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Démarrer le collecteur
+
+Enregistrez la configuration sous `/etc/otelcol-contrib/config.yaml` et redémarrez le service :
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="tip" title="Logs des pods">
+
+Pour les logs de vos charges de travail, suivez le guide [Kubernetes](/logs/kubernetes).
+
+</Aside>
+
+## Vérification
+
+<LogVerify />
+
+## Dépannage
+
+<LogTroubleshooting />

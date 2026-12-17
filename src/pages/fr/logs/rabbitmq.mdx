@@ -1,0 +1,90 @@
+---
+title: "Logs RabbitMQ"
+metaTitle: "Envoyer les logs RabbitMQ vers OpenReplay"
+metaDescription: "Lisez les fichiers de logs RabbitMQ avec l'OpenTelemetry Collector exécuté sur le même hôte."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="rabbitmq" />
+
+<LogEndpoint />
+
+## Prérequis
+
+- Un projet OpenReplay et une clé d'ingestion. Dans OpenReplay, ouvrez **Preferences → OpenTelemetry** et créez une clé ; elle n'est affichée qu'une seule fois.
+- Un accès en lecture aux fichiers de logs pour l'utilisateur du collecteur. Sur la plupart des systèmes Linux, ajoutez `otelcol-contrib` au groupe `adm`.
+
+## Configuration
+
+<Steps>
+
+### Installer l'OpenTelemetry Collector
+
+Installez la distribution **contrib**, `otelcol-contrib`, à partir des [paquets officiels](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker ou binaire). Elle inclut tous les récepteurs utilisés dans ces guides.
+
+### Configurer le collecteur
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/log/rabbitmq/*.log
+    start_at: end
+    include_file_name: true
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: rabbitmq
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Démarrer le collecteur
+
+Enregistrez la configuration sous `/etc/otelcol-contrib/config.yaml` et redémarrez le service :
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Sévérité.** OpenReplay lit le niveau à partir de champs tels que `level` ou `severity`, ou de mots-clés comme `ERROR` et `WARN` présents dans la ligne elle-même.
+
+</Aside>
+
+## Vérification
+
+<LogVerify />
+
+## Dépannage
+
+<LogTroubleshooting />

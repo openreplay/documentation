@@ -1,0 +1,53 @@
+---
+title: "Hasura 로그"
+metaTitle: "OpenReplay로 Hasura 로그 전송하기"
+metaDescription: "Hasura Cloud와 Enterprise는 OTLP/HTTP를 통해 로그를 내보냅니다."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="hasura" />
+
+<LogEndpoint />
+
+## 사전 요구 사항
+
+- OpenReplay 프로젝트와 수집 키. OpenReplay에서 **Preferences → OpenTelemetry**를 열고 키를 생성하세요. 키는 한 번만 표시됩니다.
+- Hasura Cloud 또는 셀프 호스팅 Hasura Enterprise v2.35 이상.
+
+## 설정
+
+<Steps>
+
+### 익스포터 구성
+
+콘솔에서 **Settings → OpenTelemetry Exporter**를 열거나, 아래 메타데이터를 추가하고 `hasura metadata apply`로 적용합니다:
+
+```yaml title="metadata/opentelemetry.yaml"
+status: enabled
+data_types:
+  - logs
+exporter_otlp:
+  otlp_logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+  protocol: http/protobuf
+  headers:
+    - name: Authorization
+      value: Bearer <YOUR_INGEST_KEY>
+  resource_attributes:
+    - name: service.name
+      value: hasura
+```
+
+</Steps>
+
+## 확인
+
+<LogVerify />
+
+## 문제 해결
+
+<LogTroubleshooting />
