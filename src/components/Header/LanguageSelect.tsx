@@ -22,8 +22,8 @@ const LanguageSelect: FunctionalComponent<{ lang: string }> = ({ lang }) => {
 				onChange={(e) => {
 					const newLang = (e.target as HTMLSelectElement).value;
 					const [_leadingSlash, _oldLang, ...rest] = window.location.pathname.split('/');
-					// The target language may not have this version (latest-only language, or an
-					// English-only version): land on its latest version instead.
+					// The target language may not have this version (it predates the language, or is
+					// an English-only version): land on its latest version instead.
 					const version = /^v(\d+\.\d+\.\d+)$/.exec(rest[0] ?? '')?.[1];
 					if (version && !hasTranslatedVersion(newLang, version)) rest.shift();
 					const slug = rest.join('/');

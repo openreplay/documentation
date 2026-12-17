@@ -129,15 +129,13 @@ class VersionManager {
 	}
 
 
-// Evaluate src/i18n/languages.ts: the default export (language map) plus
-// latestOnlyLanguages (languages that never get vX.Y.Z/ folders).
+// Language codes: the keys of the default export of src/i18n/languages.ts.
+// Only that object literal is evaluated; the rest of the file is TypeScript.
 async function getLangs() {
-    const code = (await readFile('./src/i18n/languages.ts'))
-        .toString()
-        .replace('export default', 'const __langs =')
-        .replace(/^export\s+/gm, '')
-    return eval(`${code}
-;({ langs: __langs, latestOnly: typeof latestOnlyLanguages === 'undefined' ? new Set() : latestOnlyLanguages })`)
+    const code = (await readFile('./src/i18n/languages.ts')).toString()
+    const literal = /export default (\{[\s\S]*?\n\});/.exec(code)
+    if (!literal) throw new Error("Could not find the language list in src/i18n/languages.ts")
+    return eval(`(${literal[1]})`)
 }
 
 const _src = "./src/pages/" 
@@ -191,9 +189,9 @@ async function copyNewVersion(vnumber, basePath = "") {
 
     let vm = new VersionManager()
     let currentVersion = vm.getLastVersion()
-    const { langs: languages, latestOnly } = await getLangs()
+    // Every language keeps the outgoing version, so switching language never drops it.
+    const langs = Object.keys(await getLangs())
     vm.updateVersionList()
-    const langs = Object.keys(languages).filter((l) => !latestOnly.has(l))
     langs.forEach( async (lang) => {
         await duplicateLang(lang, currentVersion)
     })    
