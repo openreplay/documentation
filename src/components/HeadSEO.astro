@@ -1,7 +1,7 @@
 ---
 import { OPEN_GRAPH } from '../config';
 import { normalizeLangTag } from '../i18n/bcp-normalize';
-import languages, { latestOnlyLanguages } from '../i18n/languages';
+import languages, { hasTranslatedVersion } from '../i18n/languages';
 import { useTranslations } from '../i18n/util';
 import { getLanguageFromURL, getVersionFromURL } from '../util';
 import { getOgImageUrl } from '../util/getOgImageUrl';
@@ -21,10 +21,11 @@ const imageAlt = content?.image?.alt ?? imageSrc === ogImageUrl ? '' : t('site.o
 const lang = getLanguageFromURL(canonicalURL?.pathname || '/');
 const bcpLang = normalizeLangTag(lang);
 const ogLocale = bcpLang.replace(/-/g, '_');
-// Versioned pages have no translation in latest-only languages, so don't advertise one.
-const isVersioned = !!getVersionFromURL(canonicalURL?.pathname || '/');
-const alternateLangs = Object.keys(languages).filter(
-	(altLang) => !(isVersioned && latestOnlyLanguages.has(altLang))
+// Only advertise languages that really have this version: latest-only languages have no
+// versioned pages, and English-only versions have no translations at all.
+const version = getVersionFromURL(canonicalURL?.pathname || '/');
+const alternateLangs = Object.keys(languages).filter((altLang) =>
+	hasTranslatedVersion(altLang, version)
 );
 /** Swap the leading `/<lang>/` path segment (not the first match anywhere in the URL). */
 const alternateHref = (altLang: string) => {
