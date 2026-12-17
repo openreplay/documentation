@@ -25,8 +25,8 @@ const t = getLogsUI(Astro.url.pathname).ui.finder;
 		const input = root.querySelector('input')!;
 		const status = root.querySelector<HTMLElement>('.or-logfind-empty')!;
 		const groups = [...document.querySelectorAll<HTMLElement>('.or-logcat')];
-		// Letters and digits of any script, so translated group titles match too.
-		const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+		// Letters and digits of any script, accents dropped, so translated group titles match too.
+		const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, '');
 		const L = root.dataset;
 
 		const run = () => {
@@ -45,8 +45,8 @@ const t = getLogsUI(Astro.url.pathname).ui.finder;
 			});
 			root.classList.toggle('is-empty', shown === 0);
 			status.textContent = shown === 0
-				? L.lNone!.replace('{q}', input.value.trim())
-				: q ? (shown === 1 ? L.lOne! : L.lOther!).replace('{n}', String(shown)) : '';
+				? L.lNone!.replace('{q}', () => input.value.trim())
+				: q ? (shown === 1 ? L.lOne! : L.lOther!).replace('{n}', () => String(shown)) : '';
 		};
 		input.addEventListener('input', run);
 		input.addEventListener('keydown', (e) => {

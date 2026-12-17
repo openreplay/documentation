@@ -5,6 +5,8 @@
  * every code sample on the page is rewritten in place. Examples are authored with the Cloud
  * defaults below, so the page reads correctly without JavaScript.
  * Mode and domain persist in localStorage; the key lives in sessionStorage only.
+ * The key field and every place the key is written into are marked `data-openreplay-obscured`,
+ * so the docs site's own session recording never captures a reader's key.
  * The same script adds a Copy button to every code block on the page.
  * Labels follow the page language (./i18n.ts); the script reads its own from data-l-* attributes.
  */
@@ -29,7 +31,7 @@ const t = getLogsUI(Astro.url.pathname).ui.endpoint;
 		</label>
 		<label class="or-ep-field">
 			<span>{t.ingestKey}</span>
-			<input type="text" name="key" placeholder={t.keyPlaceholder} spellcheck="false" autocomplete="off" autocapitalize="off" />
+			<input type="text" name="key" placeholder={t.keyPlaceholder} spellcheck="false" autocomplete="off" autocapitalize="off" data-openreplay-obscured />
 		</label>
 	</div>
 	<div class="or-ep-url">
@@ -49,7 +51,7 @@ const t = getLogsUI(Astro.url.pathname).ui.endpoint;
 	const SECRET_KEY = 'or-logs-ingest-key';
 
 	// Button labels in the page language, set by the component on the panel.
-	const labels = document.querySelector<HTMLElement>('[data-or-ep]')?.dataset ?? {};
+	const labels: DOMStringMap = document.querySelector<HTMLElement>('[data-or-ep]')?.dataset ?? {};
 	const L = {
 		copy: labels.lCopy ?? 'Copy',
 		copied: labels.lCopied ?? 'Copied',
@@ -129,6 +131,8 @@ const t = getLogsUI(Astro.url.pathname).ui.endpoint;
 			const span = document.createElement('span');
 			span.className = 'or-ep-v';
 			span.dataset.ep = ID_BY_VALUE.get(match[0]);
+			// Keep a pasted ingest key out of session recordings.
+			if (span.dataset.ep === 'KEY') span.setAttribute('data-openreplay-obscured', '');
 			span.textContent = match[0];
 			node.parentNode!.insertBefore(span, after);
 		}
@@ -199,6 +203,8 @@ const t = getLogsUI(Astro.url.pathname).ui.endpoint;
 			btn.addEventListener('click', () => copyText(pre.innerText.replace(/\n$/, ''), btn));
 			host.classList.add('or-has-copy');
 			host.appendChild(btn);
+			// redesign.css places the block's file-name label beside the button, whatever its translated width.
+			host.style.setProperty('--or-copy-w', `${btn.offsetWidth}px`);
 		});
 
 		const panel = document.querySelector<HTMLElement>('[data-or-ep]');

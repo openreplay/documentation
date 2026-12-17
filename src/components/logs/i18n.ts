@@ -87,9 +87,9 @@ const en: LogsUI = {
 		countOther: '{n} guides',
 	},
 	sourceVia: {
-		otlp: 'Sends through the OTLP over HTTP',
+		otlp: 'Sends through OTLP over HTTP',
 		collector: 'Sends through the OpenTelemetry Collector',
-		json: 'Sends through the JSON over HTTP',
+		json: 'Sends through JSON over HTTP',
 	},
 	trouble: {
 		response: 'Response',
