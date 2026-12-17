@@ -31,6 +31,8 @@ Older versions exist in English only: the versions listed in `englishOnlyVersion
 
 To retire the translations of another version, delete its `vX.Y.Z` folder in every non-English language and add the version to `englishOnlyVersions`.
 
+Languages added later (`firstTranslatedVersion` in the same file) start at the version listed there and fall back to English the same way for anything older. From that version on, every language has every version, so switching language keeps the reader on the version they were reading.
+
 #### Handling incompatible versions
 If you're adding a page about a feature that is not compatible with all versions, you'll have to:
 

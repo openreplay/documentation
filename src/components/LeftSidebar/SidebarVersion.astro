@@ -1,14 +1,17 @@
 ---
 import { VERSIONS } from '~/config';
-import { englishOnlyVersions, latestOnlyLanguages } from '~/i18n/languages';
+import languages, { hasTranslatedVersion } from '~/i18n/languages';
 const latest = VERSIONS[0];
+// Per older version, the languages that have no pages for it (picking it there goes to English).
+const untranslated = Object.fromEntries(
+	VERSIONS.filter((v) => v.url).map((v) => [
+		v.title,
+		Object.keys(languages).filter((lang) => !hasTranslatedVersion(lang, v.title)),
+	])
+);
 ---
 
-<div
-	class="dh-ver"
-	data-latest-only={[...latestOnlyLanguages].join(',')}
-	data-english-only-versions={[...englishOnlyVersions].join(',')}
->
+<div class="dh-ver" data-untranslated={JSON.stringify(untranslated)}>
 	<button class="dh-ver-btn" aria-haspopup="listbox" aria-expanded="false">
 		<span class="dh-ver-dot"></span>
 		<span class="dh-ver-lbl">v{latest.title}</span>
@@ -84,15 +87,10 @@ const latest = VERSIONS[0];
 						const selectedVersion = it.getAttribute('data-url') || '';
 						let pathname = window.location.pathname.replace(/\/$/, '');
 						let pathParts = pathname.split('/');
-						// Older versions fall back to English when the current language is translated for
-						// the latest version only, or the selected version exists in English only.
-						const latestOnly = (root.dataset.latestOnly || '').split(',');
-						const englishOnly = (root.dataset.englishOnlyVersions || '').split(',');
-						if (
-							selectedVersion &&
-							(latestOnly.includes(pathParts[1]) || englishOnly.includes(it.getAttribute('data-title')))
-						)
-							pathParts[1] = 'en';
+						// Older versions fall back to English when the current language has no pages for them.
+						const untranslated = JSON.parse(root.dataset.untranslated || '{}');
+						const missingIn = untranslated[it.getAttribute('data-title')] || [];
+						if (selectedVersion && missingIn.includes(pathParts[1])) pathParts[1] = 'en';
 						if (pathname.match(versionRegExp)) {
 							pathParts[2] = selectedVersion.replace('/', '');
 						} else {

@@ -25,11 +25,18 @@ export default {
 export const rtlLanguages = new Set(['ar', 'ar-ae']);
 
 /**
- * Languages translated for the latest docs version only (no `vX.Y.Z/` folders).
- * Versioned URLs in these languages fall back to English: the version and
- * language pickers route there directly, and hreflang alternates skip them.
+ * Languages added after the others, mapped to the oldest docs version they are
+ * translated for (a bare number such as `1.28.0`). They have no `vX.Y.Z/` folder
+ * for anything older: those URLs fall back to English, the version and language
+ * pickers route there directly, and hreflang alternates skip them.
  */
-export const latestOnlyLanguages = new Set(['ja', 'pt', 'de', 'ko', 'it']);
+export const firstTranslatedVersion: Record<string, string> = {
+	ja: '1.28.0',
+	pt: '1.28.0',
+	de: '1.28.0',
+	ko: '1.28.0',
+	it: '1.28.0',
+};
 
 /**
  * Versions kept in English only: no language has a `vX.Y.Z/` folder for them
@@ -56,5 +63,18 @@ export const englishOnlyVersions = new Set([
  */
 export function hasTranslatedVersion(lang: string, version?: string | null): boolean {
 	if (lang === 'en' || !version) return true;
-	return !latestOnlyLanguages.has(lang) && !englishOnlyVersions.has(version);
+	if (englishOnlyVersions.has(version)) return false;
+	const first = firstTranslatedVersion[lang];
+	return !first || compareVersions(version, first) >= 0;
+}
+
+/** Numeric comparison of two `X.Y.Z` versions: negative when `a` is older than `b`. */
+function compareVersions(a: string, b: string): number {
+	const pa = a.split('.').map(Number);
+	const pb = b.split('.').map(Number);
+	for (let i = 0; i < 3; i++) {
+		const diff = (pa[i] || 0) - (pb[i] || 0);
+		if (diff) return diff;
+	}
+	return 0;
 }
