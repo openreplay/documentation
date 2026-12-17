@@ -1,0 +1,95 @@
+---
+title: "Logs de Lambda"
+metaTitle: "Enviar logs de Lambda a OpenReplay"
+metaDescription: "Lambda escribe sus logs en CloudWatch Logs. El OpenTelemetry Collector consulta periódicamente esos grupos de logs y reenvía los eventos nuevos a OpenReplay."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="aws-lambda" />
+
+<LogEndpoint />
+
+## Requisitos previos
+
+- Un proyecto de OpenReplay y una clave de ingesta. En OpenReplay, abre **Preferences → OpenTelemetry** y crea una clave; se muestra una sola vez.
+- Credenciales de AWS para el colector (rol de instancia, entorno o `~/.aws/credentials`) con `logs:DescribeLogGroups` y `logs:FilterLogEvents`.
+
+## Configuración
+
+<Steps>
+
+### Instalar el OpenTelemetry Collector
+
+Instala la distribución **contrib**, `otelcol-contrib`, desde los [paquetes oficiales](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker o binario). Incluye todos los receptores que se usan en estas guías.
+
+### Configurar el colector
+
+```yaml title="config.yaml"
+receivers:
+  awscloudwatch:
+    region: us-east-1
+    logs:
+      poll_interval: 1m
+      groups:
+        autodiscover:
+          limit: 100
+          prefix: /aws/lambda/
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: lambda
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [awscloudwatch]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+Si prefieres leer grupos específicos, sustituye `autodiscover` por `named` y enumera los nombres de los grupos de logs.
+
+### Iniciar el colector
+
+Guarda la configuración como `/etc/otelcol-contrib/config.yaml` y reinicia el servicio:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Retraso.** El colector consulta una vez por minuto, por lo que los eventos nuevos aparecen en OpenReplay en uno o dos minutos.
+
+</Aside>
+
+## Verificar
+
+<LogVerify delayed />
+
+## Solución de problemas
+
+<LogTroubleshooting />

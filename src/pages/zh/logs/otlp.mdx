@@ -1,0 +1,64 @@
+---
+title: "OTLP/HTTP 日志"
+metaTitle: "将 OTLP/HTTP 日志发送到 OpenReplay"
+metaDescription: "任何支持基于 HTTP 的 OTLP 的工具都可以直接发送日志：SDK、代理、网关和其他采集器。可使用 protobuf 或 JSON，并可选择 gzip 压缩。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="otlp" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+
+## 设置
+
+<Steps>
+
+### 将导出器指向 OpenReplay
+
+大多数 OpenTelemetry SDK 和代理都会读取这些变量：
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-service
+export OTEL_LOGS_EXPORTER=otlp
+export OTEL_TRACES_EXPORTER=none
+export OTEL_METRICS_EXPORTER=none
+```
+
+### 或者自行发送请求
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/v1/logs \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"my-service"}}]},
+       "scopeLogs":[{"logRecords":[{"severityText":"INFO","body":{"stringValue":"hello from OTLP"}}]}]}]}'
+```
+
+</Steps>
+
+<Aside type="caution" title="仅支持 HTTP">
+
+OpenReplay 在 443 端口接收基于 HTTP 的 OTLP。不支持基于 gRPC 的 OTLP，因此请将协议设置为 `http/protobuf` 或 `http/json`。
+
+</Aside>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

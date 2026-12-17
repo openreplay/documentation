@@ -1,0 +1,90 @@
+---
+title: "Logs do Cassandra"
+metaTitle: "Envie logs do Cassandra para o OpenReplay"
+metaDescription: "Leia os arquivos de log do Cassandra com o OpenTelemetry Collector em execução no mesmo host."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="cassandra" />
+
+<LogEndpoint />
+
+## Pré-requisitos
+
+- Um projeto do OpenReplay e uma chave de ingestão. No OpenReplay, abra **Preferences → OpenTelemetry** e crie uma chave; ela é exibida uma única vez.
+- Acesso de leitura aos arquivos de log para o usuário do coletor. Na maioria dos sistemas Linux, adicione `otelcol-contrib` ao grupo `adm`.
+
+## Configuração
+
+<Steps>
+
+### Instalar o OpenTelemetry Collector
+
+Instale a distribuição **contrib**, `otelcol-contrib`, a partir dos [pacotes oficiais](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker ou binário). Ela inclui todos os receptores usados nestes guias.
+
+### Configurar o coletor
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/log/cassandra/system.log
+    start_at: end
+    include_file_name: true
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: cassandra
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Iniciar o coletor
+
+Salve a configuração como `/etc/otelcol-contrib/config.yaml` e reinicie o serviço:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Severidade.** O OpenReplay lê o nível a partir de campos como `level` ou `severity`, ou de palavras-chave como `ERROR` e `WARN` na própria linha.
+
+</Aside>
+
+## Verificação
+
+<LogVerify />
+
+## Solução de problemas
+
+<LogTroubleshooting />

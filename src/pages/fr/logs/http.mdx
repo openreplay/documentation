@@ -1,0 +1,62 @@
+---
+title: "Logs HTTP (JSON)"
+metaTitle: "Envoyer les logs HTTP (JSON) vers OpenReplay"
+metaDescription: "Envoyez des logs en JSON brut avec n'importe quel client HTTP. Utilisez cette méthode lorsqu'un outil ne prend pas en charge OTLP. Le format est compatible avec SigNoz /logs/json."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="http" />
+
+<LogEndpoint />
+
+## Prérequis
+
+- Un projet OpenReplay et une clé d'ingestion. Dans OpenReplay, ouvrez **Preferences → OpenTelemetry** et créez une clé ; elle n'est affichée qu'une seule fois.
+
+## Configuration
+
+<Steps>
+
+### Envoyer une requête
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/logs/json \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "timestamp": 1764770000,
+    "severity_text": "error",
+    "message": "payment declined",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+    "attributes": {"order.id": "A-1042"},
+    "resources": {"service.name": "payments"}
+  }]'
+```
+
+### Faire correspondre vos champs
+
+| Champ | Description |
+| --- | --- |
+| `message` ou `body` | La ligne de log. Les objets sont stockés sous forme de corps structurés. |
+| `timestamp` | Heure Unix en secondes, millisecondes, microsecondes ou nanosecondes, ou chaîne RFC 3339. Par défaut, l'heure d'arrivée de la requête. |
+| `severity_text`, `severity_number` | L'un des deux suffit. Un champ `level` fonctionne aussi. |
+| `trace_id`, `span_id` | ID hexadécimaux qui relient le log à une trace. `traceId` et `spanId` sont également acceptés. |
+| `attributes` | Paires clé-valeur pour cet enregistrement. Tout autre champ de premier niveau devient un attribut. |
+| `resources` | Attributs de la source, tels que `service.name`. |
+
+Le corps peut être un tableau JSON, un objet unique ou du JSON délimité par des sauts de ligne. Compressez-le en gzip avec `Content-Encoding: gzip`.
+
+</Steps>
+
+## Vérification
+
+<LogVerify />
+
+## Dépannage
+
+<LogTroubleshooting />

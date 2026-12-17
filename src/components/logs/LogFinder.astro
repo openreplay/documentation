@@ -3,14 +3,17 @@
  * Filter box for the Logs overview catalogue. Hides tiles that don't match and any
  * `.or-logcat` group left empty; shows a pointer to the generic guides when nothing matches.
  */
+import { getLogsUI } from './i18n';
 import { LOG_SOURCES } from './sources';
+
+const t = getLogsUI(Astro.url.pathname).ui.finder;
 ---
 
-<div class="or-logfind" data-or-logfind>
+<div class="or-logfind" data-or-logfind data-l-none={t.noMatch} data-l-one={t.countOne} data-l-other={t.countOther}>
 	<label class="or-logfind-box">
 		<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"></circle><path d="m13.2 13.2 3.3 3.3"></path></svg>
-		<span class="sr-only">Filter sources</span>
-		<input type="search" placeholder={`Filter ${LOG_SOURCES.length} sources: Python, NGINX, Lambda…`} autocomplete="off" spellcheck="false" />
+		<span class="sr-only">{t.label}</span>
+		<input type="search" placeholder={t.placeholder.replace('{n}', String(LOG_SOURCES.length))} autocomplete="off" spellcheck="false" />
 		<kbd aria-hidden="true">/</kbd>
 	</label>
 	<p class="or-logfind-empty" role="status" aria-live="polite"></p>
@@ -22,7 +25,9 @@ import { LOG_SOURCES } from './sources';
 		const input = root.querySelector('input')!;
 		const status = root.querySelector<HTMLElement>('.or-logfind-empty')!;
 		const groups = [...document.querySelectorAll<HTMLElement>('.or-logcat')];
-		const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+		// Letters and digits of any script, accents dropped, so translated group titles match too.
+		const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, '');
+		const L = root.dataset;
 
 		const run = () => {
 			const q = norm(input.value);
@@ -40,8 +45,8 @@ import { LOG_SOURCES } from './sources';
 			});
 			root.classList.toggle('is-empty', shown === 0);
 			status.textContent = shown === 0
-				? `No guide matches “${input.value.trim()}”. The generic routes below cover most other sources.`
-				: q ? `${shown} ${shown === 1 ? 'guide' : 'guides'}` : '';
+				? L.lNone!.replace('{q}', () => input.value.trim())
+				: q ? (shown === 1 ? L.lOne! : L.lOther!).replace('{n}', () => String(shown)) : '';
 		};
 		input.addEventListener('input', run);
 		input.addEventListener('keydown', (e) => {

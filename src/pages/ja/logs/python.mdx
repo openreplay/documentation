@@ -1,0 +1,76 @@
+---
+title: "Python のログ"
+metaTitle: "Python のログを OpenReplay に送信する"
+metaDescription: "標準の logging モジュールのレコードを OpenTelemetry Python SDK 経由で送信します。既存のログ呼び出しはそのまま変更不要です。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="python" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+- Python 3.9 以降。
+
+## セットアップ
+
+<Steps>
+
+### パッケージをインストールする
+
+```bash
+pip install opentelemetry-sdk opentelemetry-exporter-otlp-proto-http
+```
+
+### OpenTelemetry ハンドラーをアタッチする
+
+起動時に、最初のログ呼び出しより前に一度だけ実行します:
+
+```python title="telemetry.py"
+import logging
+from opentelemetry._logs import set_logger_provider
+from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+
+provider = LoggerProvider()
+provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
+set_logger_provider(provider)
+
+logging.getLogger().addHandler(LoggingHandler(logger_provider=provider))
+logging.getLogger().setLevel(logging.INFO)
+```
+
+### エンドポイントとキーを設定する
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-python-app
+python app.py
+```
+
+</Steps>
+
+<Aside type="tip" title="コード変更なし">
+
+`pip install opentelemetry-distro` を使えば、手順 2 を省略できます。上記の変数に `OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true`、`OTEL_LOGS_EXPORTER=otlp`、`OTEL_TRACES_EXPORTER=none` を追加して、`opentelemetry-instrument python app.py` を実行します。
+
+</Aside>
+
+## 動作確認
+
+<LogVerify />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

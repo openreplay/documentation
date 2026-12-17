@@ -1,0 +1,78 @@
+---
+title: "سجلات AWS Lambda (Node.js)"
+metaTitle: "إرسال سجلات AWS Lambda (Node.js) إلى OpenReplay"
+metaDescription: "ترسل دوال Node.js السجلات باستخدام حزمة SDK للسجلات من OpenTelemetry المضمَّنة في الدالة. تفرّغ دالة المعالجة الدفعة قبل أن تنتهي، فلا يضيع شيء عند تجميد بيئة التنفيذ."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="aws-lambda-nodejs" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+
+## الإعداد
+
+<Steps>
+
+### إضافة الحزم
+
+```bash
+npm install @opentelemetry/api @opentelemetry/sdk-logs @opentelemetry/resources @opentelemetry/exporter-logs-otlp-proto
+```
+
+### ضبط متغيرات البيئة
+
+في تكوين الدالة:
+
+```properties
+OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20<YOUR_INGEST_KEY>
+OTEL_SERVICE_NAME=my-function
+```
+
+### إصدار السجلات وتفريغها في دالة المعالجة
+
+```javascript title="index.js"
+const { SeverityNumber } = require('@opentelemetry/api');
+const { LoggerProvider, BatchLogRecordProcessor } = require('@opentelemetry/sdk-logs');
+const { resourceFromAttributes } = require('@opentelemetry/resources');
+const { OTLPLogExporter } = require('@opentelemetry/exporter-logs-otlp-proto');
+
+const provider = new LoggerProvider({
+  resource: resourceFromAttributes({ 'service.name': process.env.OTEL_SERVICE_NAME }),
+  processors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
+});
+const logger = provider.getLogger('my-function');
+
+exports.handler = async (event) => {
+  logger.emit({ severityNumber: SeverityNumber.INFO, severityText: 'INFO', body: 'order received', attributes: { 'order.id': event.id } });
+  await provider.forceFlush();
+  return { statusCode: 200 };
+};
+```
+
+</Steps>
+
+<Aside type="tip" title="من دون تغييرات في الكود">
+
+لجمع مخرجات `console.log` العادية بدلًا من ذلك، اتبع دليل [Lambda عبر CloudWatch](/logs/aws-lambda).
+
+</Aside>
+
+## التحقق
+
+<LogVerify />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />

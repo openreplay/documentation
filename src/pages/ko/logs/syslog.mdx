@@ -1,0 +1,99 @@
+---
+title: "Syslog 로그"
+metaTitle: "OpenReplay로 Syslog 로그 전송하기"
+metaDescription: "OpenTelemetry Collector로 TCP를 통해 syslog 메시지를 수신한 다음, rsyslog 또는 다른 syslog 송신기가 컬렉터를 가리키도록 설정합니다."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="syslog" />
+
+<LogEndpoint />
+
+## 사전 요구 사항
+
+- OpenReplay 프로젝트와 수집 키. OpenReplay에서 **Preferences → OpenTelemetry**를 열고 키를 생성하세요. 키는 한 번만 표시됩니다.
+
+## 설정
+
+<Steps>
+
+### OpenTelemetry Collector 설치
+
+**contrib** 배포판인 `otelcol-contrib`를 [공식 패키지](https://opentelemetry.io/docs/collector/installation/)(deb, rpm, MSI, Docker 또는 바이너리)로 설치합니다. 이 가이드들에서 사용하는 모든 리시버가 포함되어 있습니다.
+
+### 컬렉터 구성
+
+```yaml title="config.yaml"
+receivers:
+  syslog:
+    tcp:
+      listen_address: 0.0.0.0:54527
+    protocol: rfc5424
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: syslog
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [syslog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### rsyslog에서 전달
+
+```properties title="/etc/rsyslog.d/50-openreplay.conf"
+*.* action(type="omfwd" target="127.0.0.1" port="54527" protocol="tcp"
+       template="RSYSLOG_SyslogProtocol23Format")
+```
+
+```bash
+sudo systemctl restart rsyslog
+```
+
+### 컬렉터 시작
+
+구성을 `/etc/otelcol-contrib/config.yaml`로 저장하고 서비스를 다시 시작합니다:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**구형 송신기.** BSD syslog만 전송하는 장치의 경우 `protocol: rfc3164`를 설정하세요.
+
+</Aside>
+
+## 확인
+
+<LogVerify />
+
+## 문제 해결
+
+<LogTroubleshooting />

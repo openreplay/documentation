@@ -1,0 +1,59 @@
+---
+title: "سجلات Java"
+metaTitle: "إرسال سجلات Java إلى OpenReplay"
+metaDescription: "يلتقط وكيل OpenTelemetry Java إدخالات Logback و Log4j2 و java.util.logging ويرسلها عبر OTLP/HTTP، من دون أي تغييرات في الكود."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="java" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+- Java 8 أو أحدث.
+
+## الإعداد
+
+<Steps>
+
+### تنزيل الوكيل
+
+```bash
+curl -L -o opentelemetry-javaagent.jar \
+  https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/latest/download/opentelemetry-javaagent.jar
+```
+
+### ضبط نقطة النهاية والمفتاح
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-java-app
+export OTEL_LOGS_EXPORTER=otlp
+export OTEL_TRACES_EXPORTER=none
+export OTEL_METRICS_EXPORTER=none
+```
+
+### تشغيل التطبيق مع الوكيل
+
+```bash
+java -javaagent:opentelemetry-javaagent.jar -jar app.jar
+```
+
+</Steps>
+
+## التحقق
+
+<LogVerify />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />

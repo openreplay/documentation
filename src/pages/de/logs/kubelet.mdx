@@ -1,0 +1,91 @@
+---
+title: "Logs aus Kubelet"
+metaTitle: "Logs aus Kubelet an OpenReplay senden"
+metaDescription: "Lesen Sie die Kubelet-Logs auf jedem Node mit dem OpenTelemetry Collector aus dem systemd-Journal."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="kubelet" />
+
+<LogEndpoint />
+
+## Voraussetzungen
+
+- Ein OpenReplay-Projekt und ein Ingest-Schlüssel. Öffnen Sie in OpenReplay **Preferences → OpenTelemetry** und erstellen Sie einen Schlüssel; er wird nur einmal angezeigt.
+- Der Collector ist auf dem Node aus einem deb- oder rpm-Paket installiert, damit er `journalctl` ausführen kann. Das Container-Image enthält es nicht.
+
+## Einrichtung
+
+<Steps>
+
+### OpenTelemetry Collector installieren
+
+Installieren Sie die **contrib**-Distribution, `otelcol-contrib`, aus den [offiziellen Paketen](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker oder Binärdatei). Sie enthält alle Receiver, die in diesen Anleitungen verwendet werden.
+
+### Collector konfigurieren
+
+```yaml title="config.yaml"
+receivers:
+  journald:
+    directory: /var/log/journal
+    units:
+      - kubelet.service
+      - containerd.service
+    priority: info
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: kubelet
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [journald]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Collector starten
+
+Speichern Sie die Konfiguration als `/etc/otelcol-contrib/config.yaml` und starten Sie den Dienst neu:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="tip" title="Pod-Logs">
+
+Für die Logs Ihrer Workloads folgen Sie der Anleitung [Kubernetes](/logs/kubernetes).
+
+</Aside>
+
+## Überprüfen
+
+<LogVerify />
+
+## Fehlerbehebung
+
+<LogTroubleshooting />

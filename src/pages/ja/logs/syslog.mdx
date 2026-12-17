@@ -1,0 +1,99 @@
+---
+title: "Syslog のログ"
+metaTitle: "Syslog のログを OpenReplay に送信する"
+metaDescription: "OpenTelemetry Collector で syslog メッセージを TCP で受信し、rsyslog または任意の syslog 送信元の送信先をコレクターに向けます。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="syslog" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+
+## セットアップ
+
+<Steps>
+
+### OpenTelemetry Collector をインストールする
+
+[公式パッケージ](https://opentelemetry.io/docs/collector/installation/)（deb、rpm、MSI、Docker、またはバイナリ）から、**contrib** ディストリビューションである `otelcol-contrib` をインストールします。これらのガイドで使用するすべてのレシーバーが含まれています。
+
+### コレクターを設定する
+
+```yaml title="config.yaml"
+receivers:
+  syslog:
+    tcp:
+      listen_address: 0.0.0.0:54527
+    protocol: rfc5424
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: syslog
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [syslog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### rsyslog から転送する
+
+```properties title="/etc/rsyslog.d/50-openreplay.conf"
+*.* action(type="omfwd" target="127.0.0.1" port="54527" protocol="tcp"
+       template="RSYSLOG_SyslogProtocol23Format")
+```
+
+```bash
+sudo systemctl restart rsyslog
+```
+
+### コレクターを起動する
+
+設定を `/etc/otelcol-contrib/config.yaml` として保存し、サービスを再起動します:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**古い送信元。** BSD syslog しか送信できないデバイスの場合は、`protocol: rfc3164` を設定します。
+
+</Aside>
+
+## 動作確認
+
+<LogVerify />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

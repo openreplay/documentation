@@ -1,0 +1,96 @@
+---
+title: "Logs do ECS"
+metaTitle: "Envie logs do ECS para o OpenReplay"
+metaDescription: "O ECS grava seus logs no CloudWatch Logs. O OpenTelemetry Collector consulta esses grupos de logs periodicamente e encaminha os novos eventos para o OpenReplay."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="ecs" />
+
+<LogEndpoint />
+
+## Pré-requisitos
+
+- Um projeto do OpenReplay e uma chave de ingestão. No OpenReplay, abra **Preferences → OpenTelemetry** e crie uma chave; ela é exibida uma única vez.
+- O driver de logging `awslogs` nas suas definições de tarefa, para que a saída dos contêineres chegue ao CloudWatch.
+- Credenciais da AWS para o coletor (função da instância, variáveis de ambiente ou `~/.aws/credentials`) com `logs:DescribeLogGroups` e `logs:FilterLogEvents`.
+
+## Configuração
+
+<Steps>
+
+### Instalar o OpenTelemetry Collector
+
+Instale a distribuição **contrib**, `otelcol-contrib`, a partir dos [pacotes oficiais](https://opentelemetry.io/docs/collector/installation/) (deb, rpm, MSI, Docker ou binário). Ela inclui todos os receptores usados nestes guias.
+
+### Configurar o coletor
+
+```yaml title="config.yaml"
+receivers:
+  awscloudwatch:
+    region: us-east-1
+    logs:
+      poll_interval: 1m
+      groups:
+        autodiscover:
+          limit: 100
+          prefix: /ecs/
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: ecs
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [awscloudwatch]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+Para ler apenas grupos específicos, substitua `autodiscover` por `named` e liste os nomes dos grupos de logs.
+
+### Iniciar o coletor
+
+Salve a configuração como `/etc/otelcol-contrib/config.yaml` e reinicie o serviço:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="note">
+
+**Atraso.** O coletor faz uma consulta por minuto, então os novos eventos aparecem no OpenReplay em um a dois minutos.
+
+</Aside>
+
+## Verificação
+
+<LogVerify delayed />
+
+## Solução de problemas
+
+<LogTroubleshooting />

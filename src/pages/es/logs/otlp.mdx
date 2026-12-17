@@ -1,0 +1,64 @@
+---
+title: "Logs por OTLP/HTTP"
+metaTitle: "Enviar logs por OTLP/HTTP a OpenReplay"
+metaDescription: "Todo lo que admita OTLP sobre HTTP puede enviar logs directamente: SDK, agentes, gateways y otros colectores. Usa protobuf o JSON, opcionalmente comprimido con gzip."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="otlp" />
+
+<LogEndpoint />
+
+## Requisitos previos
+
+- Un proyecto de OpenReplay y una clave de ingesta. En OpenReplay, abre **Preferences → OpenTelemetry** y crea una clave; se muestra una sola vez.
+
+## Configuración
+
+<Steps>
+
+### Apuntar el exportador a OpenReplay
+
+La mayoría de los SDK y agentes de OpenTelemetry leen estas variables:
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-service
+export OTEL_LOGS_EXPORTER=otlp
+export OTEL_TRACES_EXPORTER=none
+export OTEL_METRICS_EXPORTER=none
+```
+
+### O enviar una solicitud manualmente
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/v1/logs \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"my-service"}}]},
+       "scopeLogs":[{"logRecords":[{"severityText":"INFO","body":{"stringValue":"hello from OTLP"}}]}]}]}'
+```
+
+</Steps>
+
+<Aside type="caution" title="Solo HTTP">
+
+OpenReplay acepta OTLP sobre HTTP en el puerto 443. OTLP sobre gRPC no es compatible, así que define el protocolo como `http/protobuf` o `http/json`.
+
+</Aside>
+
+## Verificar
+
+<LogVerify />
+
+## Solución de problemas
+
+<LogTroubleshooting />

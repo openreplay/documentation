@@ -1,0 +1,62 @@
+---
+title: "Логи по HTTP (JSON)"
+metaTitle: "Отправка логов в OpenReplay по HTTP (JSON)"
+metaDescription: "Отправляйте логи в виде обычного JSON любым HTTP-клиентом. Используйте этот способ, когда инструмент не поддерживает OTLP. Формат совместим с SigNoz /logs/json."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="http" />
+
+<LogEndpoint />
+
+## Предварительные требования
+
+- Проект OpenReplay и ключ приёма. В OpenReplay откройте **Preferences → OpenTelemetry** и создайте ключ; он показывается один раз.
+
+## Настройка
+
+<Steps>
+
+### Отправьте запрос
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/logs/json \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "timestamp": 1764770000,
+    "severity_text": "error",
+    "message": "payment declined",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+    "attributes": {"order.id": "A-1042"},
+    "resources": {"service.name": "payments"}
+  }]'
+```
+
+### Сопоставьте поля
+
+| Поле | Описание |
+| --- | --- |
+| `message` или `body` | Строка лога. Объекты сохраняются как структурированные тела. |
+| `timestamp` | Время Unix в секундах, миллисекундах, микросекундах или наносекундах либо строка RFC 3339. По умолчанию — время поступления запроса. |
+| `severity_text`, `severity_number` | Достаточно любого из них. Поле `level` тоже подходит. |
+| `trace_id`, `span_id` | Шестнадцатеричные ID, которые связывают лог с трассировкой. `traceId` и `spanId` тоже принимаются. |
+| `attributes` | Пары ключ-значение для этой записи. Любое другое поле верхнего уровня становится атрибутом. |
+| `resources` | Атрибуты источника, например `service.name`. |
+
+Тело может быть массивом JSON, одним объектом или JSON, разделённым переводами строк. Чтобы сжать его gzip, укажите `Content-Encoding: gzip`.
+
+</Steps>
+
+## Проверка
+
+<LogVerify />
+
+## Устранение неполадок
+
+<LogTroubleshooting />

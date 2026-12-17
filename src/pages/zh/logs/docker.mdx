@@ -1,0 +1,89 @@
+---
+title: "Docker 日志"
+metaTitle: "将 Docker 日志发送到 OpenReplay"
+metaDescription: "在每台主机上运行一个 OpenTelemetry Collector 容器。它会读取 Docker 为每个容器写入的 JSON 日志文件。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="docker" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+- 默认的 `json-file` 日志驱动。
+
+## 设置
+
+<Steps>
+
+### 创建配置
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/lib/docker/containers/*/*-json.log
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: container
+        format: docker
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: docker
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### 启动采集器
+
+```bash
+docker run -d --name otel-logs --restart unless-stopped --user 0 \
+  -v /var/lib/docker/containers:/var/lib/docker/containers:ro \
+  -v "$PWD/config.yaml":/etc/otelcol-contrib/config.yaml:ro \
+  otel/opentelemetry-collector-contrib
+```
+
+</Steps>
+
+<Aside type="tip" title="服务名称">
+
+要区分不同的容器，可使用 `transform` 处理器为每个容器设置 `service.name`，或者通过 SDK 从应用发送日志。
+
+</Aside>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

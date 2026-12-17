@@ -1,0 +1,72 @@
+---
+title: "Fluentd 로그"
+metaTitle: "OpenReplay로 Fluentd 로그 전송하기"
+metaDescription: "Fluentd는 내장 HTTP 출력을 사용하여 레코드를 OpenReplay JSON 엔드포인트로 전달합니다."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="fluentd" />
+
+<LogEndpoint />
+
+## 사전 요구 사항
+
+- OpenReplay 프로젝트와 수집 키. OpenReplay에서 **Preferences → OpenTelemetry**를 열고 키를 생성하세요. 키는 한 번만 표시됩니다.
+
+## 설정
+
+<Steps>
+
+### 출력 추가
+
+```xml title="fluent.conf"
+<filter **>
+  @type record_transformer
+  enable_ruby true
+  <record>
+    resources ${{"service.name" => "myapp"}}
+  </record>
+</filter>
+
+<match **>
+  @type http
+  endpoint https://api.openreplay.com/ingest/v1/otlp/logs/json
+  headers {"Authorization": "Bearer <YOUR_INGEST_KEY>"}
+  content_type application/json
+  json_array true
+  <format>
+    @type json
+  </format>
+  <buffer>
+    flush_interval 2s
+  </buffer>
+</match>
+```
+
+### Fluentd 다시 로드
+
+```bash
+sudo systemctl reload fluentd
+```
+
+</Steps>
+
+<Aside type="note">
+
+**필드 이름.** Fluentd 레코드는 보통 `message` 또는 `log`에 로그 줄을 담습니다. `message` 필드가 없는 레코드는 전체 레코드가 속성으로 유지됩니다.
+
+</Aside>
+
+## 확인
+
+<LogVerify />
+
+## 문제 해결
+
+<LogTroubleshooting />

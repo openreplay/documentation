@@ -1,0 +1,89 @@
+---
+title: "Logs aus Docker"
+metaTitle: "Logs aus Docker an OpenReplay senden"
+metaDescription: "Führen Sie pro Host einen OpenTelemetry Collector-Container aus. Er liest die JSON-Log-Dateien, die Docker für jeden Container schreibt."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="docker" />
+
+<LogEndpoint />
+
+## Voraussetzungen
+
+- Ein OpenReplay-Projekt und ein Ingest-Schlüssel. Öffnen Sie in OpenReplay **Preferences → OpenTelemetry** und erstellen Sie einen Schlüssel; er wird nur einmal angezeigt.
+- Der standardmäßige Logging-Treiber `json-file`.
+
+## Einrichtung
+
+<Steps>
+
+### Konfiguration erstellen
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/lib/docker/containers/*/*-json.log
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: container
+        format: docker
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: docker
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Collector starten
+
+```bash
+docker run -d --name otel-logs --restart unless-stopped --user 0 \
+  -v /var/lib/docker/containers:/var/lib/docker/containers:ro \
+  -v "$PWD/config.yaml":/etc/otelcol-contrib/config.yaml:ro \
+  otel/opentelemetry-collector-contrib
+```
+
+</Steps>
+
+<Aside type="tip" title="Dienstnamen">
+
+Um Container voneinander zu unterscheiden, setzen Sie `service.name` pro Container mit einem `transform`-Prozessor oder senden Sie die Logs mit einem SDK aus der Anwendung.
+
+</Aside>
+
+## Überprüfen
+
+<LogVerify />
+
+## Fehlerbehebung
+
+<LogTroubleshooting />

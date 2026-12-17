@@ -1,0 +1,64 @@
+---
+title: "OTLP/HTTP のログ"
+metaTitle: "OTLP/HTTP でログを OpenReplay に送信する"
+metaDescription: "OTLP を HTTP で扱えるものであれば、SDK、エージェント、ゲートウェイ、他のコレクターなど、何でも直接ログを送信できます。protobuf または JSON を使用し、必要に応じて gzip で圧縮できます。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="otlp" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+
+## セットアップ
+
+<Steps>
+
+### エクスポーターの送信先を OpenReplay に向ける
+
+ほとんどの OpenTelemetry SDK とエージェントは、次の変数を読み取ります:
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-service
+export OTEL_LOGS_EXPORTER=otlp
+export OTEL_TRACES_EXPORTER=none
+export OTEL_METRICS_EXPORTER=none
+```
+
+### または自分でリクエストを送信する
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/v1/logs \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"my-service"}}]},
+       "scopeLogs":[{"logRecords":[{"severityText":"INFO","body":{"stringValue":"hello from OTLP"}}]}]}]}'
+```
+
+</Steps>
+
+<Aside type="caution" title="HTTP のみ">
+
+OpenReplay は、ポート 443 で OTLP over HTTP を受け付けます。OTLP over gRPC はサポートされていないため、プロトコルを `http/protobuf` または `http/json` に設定してください。
+
+</Aside>
+
+## 動作確認
+
+<LogVerify />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

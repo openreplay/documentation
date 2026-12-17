@@ -1,0 +1,81 @@
+---
+title: "Windows Event Log"
+metaTitle: "Windows Event Log を OpenReplay に送信する"
+metaDescription: "Windows 版の OpenTelemetry Collector で、Application、System、Security のイベントを収集します。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="windows-events" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+- `otelcol-contrib` の Windows 用 MSI。Security ログを読み取るには、サービスを Local System として実行する必要があります。
+
+## セットアップ
+
+<Steps>
+
+### OpenTelemetry Collector をインストールする
+
+[公式パッケージ](https://opentelemetry.io/docs/collector/installation/)（deb、rpm、MSI、Docker、またはバイナリ）から、**contrib** ディストリビューションである `otelcol-contrib` をインストールします。これらのガイドで使用するすべてのレシーバーが含まれています。
+
+### コレクターを設定する
+
+```yaml title="config.yaml"
+receivers:
+  windowseventlog/application:
+    channel: application
+  windowseventlog/system:
+    channel: system
+  windowseventlog/security:
+    channel: security
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: windows
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [windowseventlog/application, windowseventlog/system, windowseventlog/security]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### サービスを再起動する
+
+```powershell
+Restart-Service otelcol-contrib
+```
+
+</Steps>
+
+## 動作確認
+
+<LogVerify />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

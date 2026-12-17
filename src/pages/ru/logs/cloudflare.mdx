@@ -1,0 +1,61 @@
+---
+title: "Логи Cloudflare Workers"
+metaTitle: "Отправка логов Cloudflare Workers в OpenReplay"
+metaDescription: "Workers Observability экспортирует логи Worker по OTLP на любой эндпоинт без изменений в коде."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="cloudflare" />
+
+<LogEndpoint />
+
+## Предварительные требования
+
+- Проект OpenReplay и ключ приёма. В OpenReplay откройте **Preferences → OpenTelemetry** и создайте ключ; он показывается один раз.
+- Worker, развёрнутый с помощью Wrangler.
+
+## Настройка
+
+<Steps>
+
+### Добавьте назначение
+
+В панели управления Cloudflare откройте **Observability → Destinations** и добавьте назначение типа **Logs**:
+
+| Параметр | Значение |
+| --- | --- |
+| Destination name | `openreplay` |
+| Endpoint | `https://api.openreplay.com/ingest/v1/otlp/v1/logs` |
+| Header | `Authorization: Bearer <YOUR_INGEST_KEY>` |
+
+### Включите его для Worker
+
+```json title="wrangler.jsonc"
+{
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "destinations": ["openreplay"]
+    }
+  }
+}
+```
+
+```bash
+npx wrangler deploy
+```
+
+</Steps>
+
+## Проверка
+
+<LogVerify />
+
+## Устранение неполадок
+
+<LogTroubleshooting />

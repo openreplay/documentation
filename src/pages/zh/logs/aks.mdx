@@ -1,0 +1,87 @@
+---
+title: "AKS 日志"
+metaTitle: "将 AKS 日志发送到 OpenReplay"
+metaDescription: "AKS 的工作方式与任何 Kubernetes 集群相同。使用官方 Helm chart 将 OpenTelemetry Collector 部署为 DaemonSet。它会持续读取每个节点上所有 Pod 的日志，并添加 Kubernetes 元数据。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="aks" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- 一个 OpenReplay 项目和一个摄取密钥。在 OpenReplay 中打开 **Preferences → OpenTelemetry** 并创建密钥；该密钥只显示一次。
+- 对集群的 `kubectl` 和 `helm` 访问权限。
+
+## 设置
+
+<Steps>
+
+### 将密钥保存到 Secret 中
+
+```bash
+kubectl create namespace otel
+kubectl -n otel create secret generic openreplay-ingest --from-literal=key=<YOUR_INGEST_KEY>
+```
+
+### 创建 chart 的 values 文件
+
+```yaml title="values.yaml"
+mode: daemonset
+image:
+  repository: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-k8s
+command:
+  name: otelcol-k8s
+presets:
+  logsCollection:
+    enabled: true
+  kubernetesAttributes:
+    enabled: true
+extraEnvs:
+  - name: OPENREPLAY_INGEST_KEY
+    valueFrom:
+      secretKeyRef:
+        name: openreplay-ingest
+        key: key
+config:
+  exporters:
+    otlphttp/openreplay:
+      logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+      headers:
+        Authorization: "Bearer ${env:OPENREPLAY_INGEST_KEY}"
+      compression: gzip
+  service:
+    pipelines:
+      logs:
+        exporters: [otlphttp/openreplay]
+```
+
+### 安装 chart
+
+```bash
+helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
+helm upgrade --install otel-logs open-telemetry/opentelemetry-collector -n otel -f values.yaml
+```
+
+</Steps>
+
+<Aside type="note">
+
+**服务名称**：Pod 的 `service.name` 取自 `app.kubernetes.io/name` 标签或工作负载名称，因此请将这些标签设置为你希望用于搜索的名称。
+
+</Aside>
+
+## 验证
+
+<LogVerify />
+
+## 故障排查
+
+<LogTroubleshooting />

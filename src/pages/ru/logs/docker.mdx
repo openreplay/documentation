@@ -1,0 +1,89 @@
+---
+title: "Логи Docker"
+metaTitle: "Отправка логов Docker в OpenReplay"
+metaDescription: "Запустите по одному контейнеру OpenTelemetry Collector на хост. Он читает JSON-файлы логов, которые Docker записывает для каждого контейнера."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="docker" />
+
+<LogEndpoint />
+
+## Предварительные требования
+
+- Проект OpenReplay и ключ приёма. В OpenReplay откройте **Preferences → OpenTelemetry** и создайте ключ; он показывается один раз.
+- Драйвер логирования `json-file`, используемый по умолчанию.
+
+## Настройка
+
+<Steps>
+
+### Создайте конфигурацию
+
+```yaml title="config.yaml"
+receivers:
+  filelog:
+    include:
+      - /var/lib/docker/containers/*/*-json.log
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: container
+        format: docker
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: docker
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### Запустите коллектор
+
+```bash
+docker run -d --name otel-logs --restart unless-stopped --user 0 \
+  -v /var/lib/docker/containers:/var/lib/docker/containers:ro \
+  -v "$PWD/config.yaml":/etc/otelcol-contrib/config.yaml:ro \
+  otel/opentelemetry-collector-contrib
+```
+
+</Steps>
+
+<Aside type="tip" title="Имена сервисов">
+
+Чтобы различать контейнеры, задайте `service.name` для каждого контейнера с помощью процессора `transform` или отправляйте логи из приложения через SDK.
+
+</Aside>
+
+## Проверка
+
+<LogVerify />
+
+## Устранение неполадок
+
+<LogTroubleshooting />

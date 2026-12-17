@@ -5,34 +5,40 @@
  * every code sample on the page is rewritten in place. Examples are authored with the Cloud
  * defaults below, so the page reads correctly without JavaScript.
  * Mode and domain persist in localStorage; the key lives in sessionStorage only.
+ * The key field and every place the key is written into are marked `data-openreplay-obscured`,
+ * so the docs site's own session recording never captures a reader's key.
  * The same script adds a Copy button to every code block on the page.
+ * Labels follow the page language (./i18n.ts); the script reads its own from data-l-* attributes.
  */
+import { getLogsUI } from './i18n';
+
+const t = getLogsUI(Astro.url.pathname).ui.endpoint;
 ---
 
-<section class="or-ep-panel" aria-labelledby="or-ep-title" data-or-ep>
+<section class="or-ep-panel" aria-labelledby="or-ep-title" data-or-ep data-l-copy={t.copy} data-l-copied={t.copied} data-l-press={t.pressCopy} data-l-copy-code={t.copyCode}>
 	<div class="or-ep-head">
-		<p class="or-ep-title" id="or-ep-title">Your endpoint</p>
-		<div class="or-ep-seg" role="radiogroup" aria-label="Where OpenReplay runs">
+		<p class="or-ep-title" id="or-ep-title">{t.title}</p>
+		<div class="or-ep-seg" role="radiogroup" aria-label={t.segLabel}>
 			<span class="or-ep-thumb" aria-hidden="true"></span>
-			<button type="button" role="radio" aria-checked="true" data-mode="cloud">Cloud</button>
-			<button type="button" role="radio" aria-checked="false" data-mode="self">Self-hosted</button>
+			<button type="button" role="radio" aria-checked="true" data-mode="cloud">{t.cloud}</button>
+			<button type="button" role="radio" aria-checked="false" data-mode="self">{t.selfHosted}</button>
 		</div>
 	</div>
 	<div class="or-ep-fields">
 		<label class="or-ep-field" data-domain hidden>
-			<span>Domain</span>
+			<span>{t.domain}</span>
 			<input type="text" name="domain" placeholder="openreplay.example.com" inputmode="url" spellcheck="false" autocomplete="off" autocapitalize="off" />
 		</label>
 		<label class="or-ep-field">
-			<span>Ingest key</span>
-			<input type="text" name="key" placeholder="Optional, fills in the examples" spellcheck="false" autocomplete="off" autocapitalize="off" />
+			<span>{t.ingestKey}</span>
+			<input type="text" name="key" placeholder={t.keyPlaceholder} spellcheck="false" autocomplete="off" autocapitalize="off" data-openreplay-obscured />
 		</label>
 	</div>
 	<div class="or-ep-url">
-		<code data-ep="LOGS">https://api.openreplay.com/ingest/v1/otlp/v1/logs</code>
-		<button type="button" class="or-ep-copy" data-copy-url>Copy</button>
+		<code data-ep="LOGS" dir="ltr">https://api.openreplay.com/ingest/v1/otlp/v1/logs</code>
+		<button type="button" class="or-ep-copy" data-copy-url>{t.copy}</button>
 	</div>
-	<p class="or-ep-hint">Examples on this page use these values. The domain is remembered in this browser; the key is kept only until you close the tab.</p>
+	<p class="or-ep-hint">{t.hint}</p>
 </section>
 
 <script>
@@ -43,6 +49,15 @@
 	const KEY_PLACEHOLDER = '<YOUR_INGEST_KEY>';
 	const MODE_KEY = 'or-logs-endpoint';
 	const SECRET_KEY = 'or-logs-ingest-key';
+
+	// Button labels in the page language, set by the component on the panel.
+	const labels: DOMStringMap = document.querySelector<HTMLElement>('[data-or-ep]')?.dataset ?? {};
+	const L = {
+		copy: labels.lCopy ?? 'Copy',
+		copied: labels.lCopied ?? 'Copied',
+		press: labels.lPress ?? 'Press ⌘C',
+		copyCode: labels.lCopyCode ?? 'Copy code',
+	};
 
 	// Authored values, longest first so a URL wins over its own prefix.
 	const DEFAULTS: [TokenId, string][] = [
@@ -116,6 +131,8 @@
 			const span = document.createElement('span');
 			span.className = 'or-ep-v';
 			span.dataset.ep = ID_BY_VALUE.get(match[0]);
+			// Keep a pasted ingest key out of session recordings.
+			if (span.dataset.ep === 'KEY') span.setAttribute('data-openreplay-obscured', '');
 			span.textContent = match[0];
 			node.parentNode!.insertBefore(span, after);
 		}
@@ -150,13 +167,13 @@
 	async function copyText(text: string, btn: HTMLButtonElement) {
 		try {
 			await navigator.clipboard.writeText(text);
-			btn.textContent = 'Copied';
+			btn.textContent = L.copied;
 		} catch {
-			btn.textContent = 'Press ⌘C';
+			btn.textContent = L.press;
 		}
 		btn.classList.add('is-done');
 		setTimeout(() => {
-			btn.textContent = 'Copy';
+			btn.textContent = L.copy;
 			btn.classList.remove('is-done');
 		}, 1600);
 	}
@@ -181,11 +198,13 @@
 			const btn = document.createElement('button');
 			btn.type = 'button';
 			btn.className = 'or-code-copy';
-			btn.textContent = 'Copy';
-			btn.setAttribute('aria-label', 'Copy code');
+			btn.textContent = L.copy;
+			btn.setAttribute('aria-label', L.copyCode);
 			btn.addEventListener('click', () => copyText(pre.innerText.replace(/\n$/, ''), btn));
 			host.classList.add('or-has-copy');
 			host.appendChild(btn);
+			// redesign.css places the block's file-name label beside the button, whatever its translated width.
+			host.style.setProperty('--or-copy-w', `${btn.offsetWidth}px`);
 		});
 
 		const panel = document.querySelector<HTMLElement>('[data-or-ep]');
@@ -309,13 +328,14 @@
 		z-index: 0;
 		top: 2px;
 		bottom: 2px;
-		left: 2px;
+		inset-inline-start: 2px;
 		width: calc(50% - 2px);
 		border-radius: 8px;
 		background: var(--surface);
 		box-shadow: 0 1px 2px rgba(17, 17, 17, 0.06), 0 2px 8px rgba(17, 17, 17, 0.06);
 	}
 	.or-ep-seg[data-mode='self'] .or-ep-thumb { transform: translateX(100%); }
+	[dir='rtl'] .or-ep-seg[data-mode='self'] .or-ep-thumb { transform: translateX(-100%); }
 	.or-ep-panel.is-ready .or-ep-thumb { transition: transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1); }
 	:root.theme-dark .or-ep-thumb { background: #2a2a35; box-shadow: none; }
 

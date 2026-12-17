@@ -1,0 +1,64 @@
+---
+title: "سجلات .NET"
+metaTitle: "إرسال سجلات .NET إلى OpenReplay"
+metaDescription: "ترسل تطبيقات ASP.NET Core وتطبيقات المضيف العام مخرجات ILogger الخاصة بها عبر OpenTelemetry .NET SDK."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="dotnet" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+- .NET 8 أو أحدث.
+
+## الإعداد
+
+<Steps>
+
+### تثبيت الحزم
+
+```bash
+dotnet add package OpenTelemetry.Exporter.OpenTelemetryProtocol
+dotnet add package OpenTelemetry.Extensions.Hosting
+```
+
+### تسجيل المصدِّر
+
+```csharp title="Program.cs"
+using OpenTelemetry.Exporter;
+using OpenTelemetry.Logs;
+
+builder.Logging.AddOpenTelemetry(options =>
+{
+    options.IncludeFormattedMessage = true;
+    options.IncludeScopes = true;
+    options.AddOtlpExporter(o => o.Protocol = OtlpExportProtocol.HttpProtobuf);
+});
+```
+
+### ضبط نقطة النهاية والمفتاح
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.openreplay.com/ingest/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20<YOUR_INGEST_KEY>"
+export OTEL_SERVICE_NAME=my-dotnet-app
+```
+
+</Steps>
+
+## التحقق
+
+<LogVerify />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />

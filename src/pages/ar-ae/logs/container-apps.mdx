@@ -1,0 +1,107 @@
+---
+title: "سجلات Container Apps"
+metaTitle: "إرسال سجلات Container Apps إلى OpenReplay"
+metaDescription: "يرسل Azure سجلات تشخيص Container Apps إلى Event Hub. يقرأ OpenTelemetry Collector مركز الأحداث هذا ويعيد توجيه الإدخالات إلى OpenReplay."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="container-apps" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+- مساحة أسماء Event Hubs في منطقة المورد نفسها.
+
+## الإعداد
+
+<Steps>
+
+### إنشاء مركز الأحداث
+
+```bash
+az eventhubs eventhub create -g my-rg --namespace-name my-ns -n openreplay-logs
+az eventhubs eventhub authorization-rule create -g my-rg --namespace-name my-ns \
+  --eventhub-name openreplay-logs -n collector --rights Listen
+az eventhubs eventhub authorization-rule keys list -g my-rg --namespace-name my-ns \
+  --eventhub-name openreplay-logs -n collector --query primaryConnectionString -o tsv
+```
+
+احتفظ بسلسلة الاتصال التي يطبعها الأمر الأخير؛ فالمجمِّع يحتاج إليها.
+
+### إرسال سجلات التشخيص إلى مركز الأحداث
+
+في مدخل Azure، افتح بيئة Container Apps، وانتقل إلى **Diagnostic settings → Add diagnostic setting**، وحدّد فئات السجلات، ثم اختر **Stream to an event hub** مع مركز الأحداث أعلاه. باستخدام CLI:
+
+```bash
+az monitor diagnostic-settings create -n openreplay \
+  --resource <resource-id> \
+  --event-hub openreplay-logs \
+  --event-hub-rule <namespace-authorization-rule-id> \
+  --logs '[{"categoryGroup":"allLogs","enabled":true}]'
+```
+
+### تثبيت OpenTelemetry Collector
+
+ثبّت توزيعة **contrib**، أي `otelcol-contrib`، من [الحزم الرسمية](https://opentelemetry.io/docs/collector/installation/) (deb أو rpm أو MSI أو Docker أو ملف ثنائي). تتضمن كل المستقبِلات المستخدمة في هذه الأدلة.
+
+### تكوين المجمِّع
+
+الصق سلسلة الاتصال من الخطوة الأولى:
+
+```yaml title="config.yaml"
+receivers:
+  azureeventhub:
+    connection: "Endpoint=sb://my-ns.servicebus.windows.net/;SharedAccessKeyName=collector;SharedAccessKey=<key>;EntityPath=openreplay-logs"
+    format: azure
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: container-apps
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [azureeventhub]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### تشغيل المجمِّع
+
+احفظ التكوين باسم `/etc/otelcol-contrib/config.yaml` وأعد تشغيل الخدمة:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+## التحقق
+
+<LogVerify delayed />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />

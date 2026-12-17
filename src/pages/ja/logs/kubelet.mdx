@@ -1,0 +1,91 @@
+---
+title: "Kubelet のログ"
+metaTitle: "Kubelet のログを OpenReplay に送信する"
+metaDescription: "OpenTelemetry Collector で、各ノードの systemd ジャーナルから kubelet のログを読み取ります。"
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+import Aside from '~/components/Aside.astro';
+
+<LogSource id="kubelet" />
+
+<LogEndpoint />
+
+## 前提条件
+
+- OpenReplay プロジェクトとインジェストキー。OpenReplay で **Preferences → OpenTelemetry** を開き、キーを作成します。キーは一度しか表示されません。
+- `journalctl` を実行できるよう、ノード上に deb または rpm パッケージからインストールしたコレクター。コンテナーイメージにはこのコマンドが含まれていません。
+
+## セットアップ
+
+<Steps>
+
+### OpenTelemetry Collector をインストールする
+
+[公式パッケージ](https://opentelemetry.io/docs/collector/installation/)（deb、rpm、MSI、Docker、またはバイナリ）から、**contrib** ディストリビューションである `otelcol-contrib` をインストールします。これらのガイドで使用するすべてのレシーバーが含まれています。
+
+### コレクターを設定する
+
+```yaml title="config.yaml"
+receivers:
+  journald:
+    directory: /var/log/journal
+    units:
+      - kubelet.service
+      - containerd.service
+    priority: info
+
+processors:
+  resource:
+    attributes:
+      - key: service.name
+        value: kubelet
+        action: upsert
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1000
+    timeout: 5s
+
+exporters:
+  otlphttp/openreplay:
+    logs_endpoint: https://api.openreplay.com/ingest/v1/otlp/v1/logs
+    headers:
+      Authorization: "Bearer <YOUR_INGEST_KEY>"
+    compression: gzip
+
+service:
+  pipelines:
+    logs:
+      receivers: [journald]
+      processors: [resource, batch]
+      exporters: [otlphttp/openreplay]
+```
+
+### コレクターを起動する
+
+設定を `/etc/otelcol-contrib/config.yaml` として保存し、サービスを再起動します:
+
+```bash
+sudo systemctl restart otelcol-contrib
+sudo journalctl -u otelcol-contrib -f
+```
+
+</Steps>
+
+<Aside type="tip" title="Pod のログ">
+
+ワークロードのログについては、[Kubernetes](/logs/kubernetes) ガイドに従ってください。
+
+</Aside>
+
+## 動作確認
+
+<LogVerify />
+
+## トラブルシューティング
+
+<LogTroubleshooting />

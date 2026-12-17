@@ -1,21 +1,23 @@
 ---
 /** Tile grid of the guides in one catalogue group, for the Logs overview. */
 import LogIcon from './LogIcon.astro';
+import { getLogsUI } from './i18n';
 import { LOG_SOURCES, type LogCategoryId } from './sources';
 
 export interface Props {
 	cat: LogCategoryId;
 }
 
-const items = LOG_SOURCES.filter((s) => s.cat === Astro.props.cat);
+const { href, sourceName } = getLogsUI(Astro.url.pathname);
+const items = LOG_SOURCES.filter((s) => s.cat === Astro.props.cat).map((s) => ({ ...s, label: sourceName(s) }));
 ---
 
 <ul class="or-logtiles" role="list">
 	{items.map((s) => (
-		<li data-name={s.name.toLowerCase()} data-id={s.id}>
-			<a class="or-logtile" href={`/logs/${s.id}`}>
+		<li data-name={s.label.toLowerCase()} data-id={s.id}>
+			<a class="or-logtile" href={href(`/logs/${s.id}`)}>
 				<LogIcon source={s} />
-				<span>{s.name}</span>
+				<span>{s.label}</span>
 			</a>
 		</li>
 	))}

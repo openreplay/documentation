@@ -1,0 +1,62 @@
+---
+title: "سجلات HTTP (JSON)"
+metaTitle: "إرسال سجلات HTTP (JSON) إلى OpenReplay"
+metaDescription: "أرسل السجلات بصيغة JSON عادية باستخدام أي عميل HTTP. استخدم هذه الطريقة عندما لا تدعم الأداة OTLP. الصيغة متوافقة مع SigNoz /logs/json."
+---
+
+import LogEndpoint from '~/components/logs/LogEndpoint.astro';
+import LogSource from '~/components/logs/LogSource.astro';
+import Steps from '~/components/logs/Steps.astro';
+import LogVerify from '~/components/logs/LogVerify.astro';
+import LogTroubleshooting from '~/components/logs/LogTroubleshooting.astro';
+
+<LogSource id="http" />
+
+<LogEndpoint />
+
+## المتطلبات المسبقة
+
+- مشروع OpenReplay ومفتاح استيعاب. في OpenReplay، افتح **Preferences → OpenTelemetry** وأنشئ مفتاحًا؛ يُعرَض مرة واحدة فقط.
+
+## الإعداد
+
+<Steps>
+
+### إرسال طلب
+
+```bash
+curl -X POST https://api.openreplay.com/ingest/v1/otlp/logs/json \
+  -H "Authorization: Bearer <YOUR_INGEST_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "timestamp": 1764770000,
+    "severity_text": "error",
+    "message": "payment declined",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+    "attributes": {"order.id": "A-1042"},
+    "resources": {"service.name": "payments"}
+  }]'
+```
+
+### مطابقة حقولك
+
+| الحقل | الوصف |
+| --- | --- |
+| `message` أو `body` | سطر السجل. تُخزَّن الكائنات كأجسام منظَّمة. |
+| `timestamp` | وقت Unix بالثواني أو الميلي ثانية أو الميكروثانية أو النانوثانية، أو سلسلة بصيغة RFC 3339. القيمة الافتراضية هي وقت وصول الطلب. |
+| `severity_text`, `severity_number` | يكفي أحدهما. يصلح أيضًا حقل `level`. |
+| `trace_id`, `span_id` | معرّفات سداسية عشرية تربط السجل بتتبّع. يُقبَل كذلك `traceId` و `spanId`. |
+| `attributes` | أزواج مفتاح-قيمة لهذا الإدخال. أي حقل آخر في المستوى الأعلى يصبح سمة. |
+| `resources` | سمات المصدر، مثل `service.name`. |
+
+يمكن أن يكون الجسم مصفوفة JSON، أو كائنًا واحدًا، أو JSON مفصولًا بأسطر جديدة. اضغطه بصيغة gzip باستخدام `Content-Encoding: gzip`.
+
+</Steps>
+
+## التحقق
+
+<LogVerify />
+
+## استكشاف الأخطاء وإصلاحها
+
+<LogTroubleshooting />
