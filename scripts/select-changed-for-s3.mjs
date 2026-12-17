@@ -9,9 +9,13 @@
 //   remoteListing.json: output of
 //     aws s3api list-objects-v2 --bucket <bucket> --query 'Contents[].[Key,ETag]' --output json
 //
+// Files of 8 MiB and up are uploaded in parts, and S3 gives those an ETag of the
+// form <md5 of the part md5s>-<part count> instead of the file's MD5. The script
+// recomputes that form too, otherwise every large GIF is re-uploaded on each deploy.
+//
 // Anything that cannot be proven identical is staged for upload: a missing object,
-// or an ETag that is not a plain MD5 (multipart uploads over 8 MB, SSE-KMS). A wrong
-// guess therefore costs a redundant upload, never a stale page.
+// or an ETag in neither form (SSE-KMS, a different part size). A wrong guess
+// therefore costs a redundant upload, never a stale page.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -30,6 +34,28 @@ if (!Array.isArray(listing)) {
 	process.exit(1);
 }
 const remoteEtags = new Map(listing.map(([key, etag]) => [key, String(etag).replace(/"/g, '')]));
+
+// Part size `aws s3 cp` uses for multipart uploads: the CLI default
+// (multipart_chunksize), which deploy.yml does not override. If that setting ever
+// changes, multipart ETags stop matching and those files simply upload again.
+const PART_SIZE = 8 * 1024 * 1024;
+
+const md5 = (buffer) => createHash('md5').update(buffer).digest();
+
+/** ETag S3 assigns to an object uploaded in PART_SIZE parts. */
+function multipartEtag(buffer) {
+	const partDigests = [];
+	for (let offset = 0; offset < buffer.length; offset += PART_SIZE) {
+		partDigests.push(md5(buffer.subarray(offset, offset + PART_SIZE)));
+	}
+	return `${md5(Buffer.concat(partDigests)).toString('hex')}-${partDigests.length}`;
+}
+
+/** True only when the object's ETag proves S3 already holds exactly these bytes. */
+function matchesRemote(buffer, etag) {
+	if (!etag) return false;
+	return etag.includes('-') ? etag === multipartEtag(buffer) : etag === md5(buffer).toString('hex');
+}
 
 /** Tiers mirror the Cache-Control tiers in deploy.yml. */
 const tierOf = (key) =>
@@ -66,8 +92,7 @@ function walk(dir) {
 		const key = path.relative(distDir, file).split(path.sep).join('/');
 		const tier = tierOf(key);
 		stats[tier].total++;
-		const md5 = createHash('md5').update(fs.readFileSync(file)).digest('hex');
-		if (remoteEtags.get(key) === md5) continue;
+		if (matchesRemote(fs.readFileSync(file), remoteEtags.get(key))) continue;
 		stats[tier].changed++;
 		stage(file, tier, key);
 	}
