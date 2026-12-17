@@ -59,38 +59,54 @@ jobs:
           echo "::error::Build looks truncated ($count HTML files < 5000); aborting before --delete sync."
           exit 1
         fi
-    # The sync is split into tiered passes so every object gets an explicit
+    # Upload only what changed. `aws s3 sync` compares size + mtime, and every build
+    # writes fresh files, so it used to re-upload all ~22k HTML pages on each deploy
+    # (4-6 min). select-changed-for-s3.mjs compares each file's MD5 with the object's
+    # ETag instead and stages the files that differ under ./dist-changed/<tier>/.
+    # Anything it cannot prove identical is staged, so a wrong guess costs a redundant
+    # upload, never a stale page.
+    - name: Select files that changed since the last deploy
+      id: changed
+      run: |
+        aws s3api list-objects-v2 --bucket openreplay-documentation --query 'Contents[].[Key,ETag]' --output json > "$RUNNER_TEMP/s3-listing.json"
+        node scripts/select-changed-for-s3.mjs ./dist "$RUNNER_TEMP/s3-listing.json" ./dist-changed
+    # A layout or nav change still touches every page; the CLI default of 10 parallel
+    # requests is what made those full uploads slow.
+    - name: Raise S3 upload concurrency
+      run: aws configure set default.s3.max_concurrent_requests 50
+    # The upload is split into tiered passes so every object gets an explicit
     # Cache-Control header. Objects used to ship with NO Cache-Control, so browsers
     # cached them heuristically — iOS Safari served stale /redesign.css for days after
     # deploys, masking fixes (see the mobile-drawer saga, PRs #278-#284).
     # Pass order matters: hashed assets go up before the HTML that references them,
     # so a page served mid-deploy never points at a missing asset.
-    # (--exact-timestamps was dropped from the old command: the AWS CLI only honors
-    # it for S3->local downloads, so it was a no-op here — aws/aws-cli#4460.)
-    - name: Sync hashed assets (cache 1 year, immutable)
+    # `cp --recursive` rather than `sync`: the staged files are already known to
+    # differ, so nothing may be skipped on a size/mtime comparison.
+    - name: Upload hashed assets (cache 1 year, immutable)
+      if: steps.changed.outputs.assets != '0'
       run: >
-        aws s3 sync ./dist/ s3://openreplay-documentation
-        --exclude "*" --include "_astro/*"
+        aws s3 cp ./dist-changed/assets/ s3://openreplay-documentation --recursive
         --cache-control "public, max-age=31536000, immutable"
         --acl public-read
-    - name: Sync unhashed static assets (cache 5 min)
+    - name: Upload unhashed static assets (cache 5 min)
+      if: steps.changed.outputs.static != '0'
       run: >
-        aws s3 sync ./dist/ s3://openreplay-documentation
-        --exclude "_astro/*" --exclude "*.html"
+        aws s3 cp ./dist-changed/static/ s3://openreplay-documentation --recursive
         --cache-control "public, max-age=300, must-revalidate"
         --acl public-read
-    - name: Sync HTML (always revalidate)
+    - name: Upload HTML (always revalidate)
+      if: steps.changed.outputs.html != '0'
       run: >
-        aws s3 sync ./dist/ s3://openreplay-documentation
-        --exclude "*" --include "*.html"
+        aws s3 cp ./dist-changed/html/ s3://openreplay-documentation --recursive
         --cache-control "public, max-age=0, must-revalidate"
         --acl public-read
     # Deletions run as a separate, UNFILTERED pass: mixing --delete with
     # --exclude/--include has subtle semantics in the AWS CLI (aws-cli#1268, #4923),
     # and a filtered delete that went wrong could wipe live objects outside its tier.
-    # --size-only makes this pass provably upload-nothing (every object was just
-    # synced above with identical sizes, so it can't re-upload and strip the
-    # Cache-Control set by the passes above, even under runner clock skew); it only
+    # --size-only makes this pass provably upload-nothing (every object either
+    # matched S3 byte for byte or was just uploaded above, so sizes are identical and
+    # it can't re-upload and strip the Cache-Control set by the passes above, even
+    # under runner clock skew); it only
     # removes objects that no longer exist in the build, exactly like the old single
     # sync did (e.g. retired pre-v1.17.0 versions).
     - name: Remove deleted pages from S3
