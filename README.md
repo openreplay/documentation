@@ -26,6 +26,11 @@ Inside the `src/pages` folder you'll find language folders and version folders i
 
 For every new page that is added, it needs to be duplicated into every version folder to make sure the user is able to switch versions with the version navigation dropdown and still land on the desired page.
 
+#### English-only versions
+Older versions exist in English only: the versions listed in `englishOnlyVersions` (`src/i18n/languages.ts`) have no `vX.Y.Z` folder in any other language. Their translated URLs (e.g. `/es/v1.26.0/...`) are served as redirects to the English page, and the version and language pickers route to English directly. This keeps the build fast: every translated version folder adds a few hundred pages to compile on each deploy.
+
+To retire the translations of another version, delete its `vX.Y.Z` folder in every non-English language and add the version to `englishOnlyVersions`.
+
 #### Handling incompatible versions
 If you're adding a page about a feature that is not compatible with all versions, you'll have to:
 
